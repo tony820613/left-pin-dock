@@ -36,6 +36,8 @@ export function mergeSettings(raw) {
   if (!['left', 'top'].includes(next.collapsedIconPosition)) next.collapsedIconPosition = 'left';
   if (!['none', 'side', 'banner'].includes(next.previewThumbnailMode)) next.previewThumbnailMode = 'side';
   if (!['auto', 'light', 'dark'].includes(next.theme)) next.theme = 'auto';
+  next.collapsedUnlimited = Boolean(next.collapsedUnlimited);
+  next.collapsedShowEllipsis = Boolean(next.collapsedShowEllipsis);
   return next;
 }
 

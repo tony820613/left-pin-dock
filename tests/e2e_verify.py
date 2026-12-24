@@ -44,9 +44,15 @@ def verify_demo_ui(port: int):
         left_text = page.locator("#sim-left-mount").inner_text()
         assert "一般分頁：新聞頭條" not in left_text, "Regular ungrouped tab should NOT appear in left panel"
 
-        # 2. Verify 2-column grid ("兩行顯示") in Collapsed Zone & expanded previews
+        # 2. Verify 2-column grid ("兩行顯示") in Collapsed Zone with NO ellipsis ("...") & maximized width
         assert page.locator('[data-zone-role="collapsed"] .lpd-grid-cols-2').count() >= 1
         assert page.locator('[data-zone-role="expanded"] .lpd-expanded-tab').count() >= 3
+        collapsed_titles = page.locator('[data-zone-role="collapsed"] .lpd-compact-tab-title').all_inner_texts()
+        assert collapsed_titles and all("…" not in t and "..." not in t for t in collapsed_titles), f"Unexpected ellipsis in collapsed titles: {collapsed_titles}"
+        computed_overflow = page.locator('[data-zone-role="collapsed"] .lpd-compact-tab-title').first.evaluate(
+            "el => getComputedStyle(el).textOverflow"
+        )
+        assert computed_overflow == "clip", f"Expected text-overflow: clip in collapsed zone, got {computed_overflow!r}"
         page.screenshot(path=str(SCRATCH_DIR / "demo_light_default.png"))
 
         # 3. Drag splitter bar down and verify top pane grows smoothly
@@ -81,11 +87,11 @@ def verify_demo_ui(port: int):
         page.locator('[data-num-key="collapsedMaxChars"]').dispatch_event("input")
         assert page.locator('[data-zone-role="collapsed"] .lpd-compact-tab.icon-only').count() >= 4
 
-        # Set collapsedMaxChars = 4 -> 4 chars + ellipsis
+        # Set collapsedMaxChars = 4 -> exact <=4 chars with NO ellipsis
         page.locator('[data-num-key="collapsedMaxChars"]').fill("4")
         page.locator('[data-num-key="collapsedMaxChars"]').dispatch_event("input")
         first_title = page.locator('[data-zone-role="collapsed"] .lpd-compact-tab-title').first.inner_text()
-        assert len(first_title) <= 5, f"Expected <=4 chars + ellipsis, got {first_title!r}"
+        assert len(first_title) <= 4 and "…" not in first_title, f"Expected <=4 chars without ellipsis, got {first_title!r}"
 
         # Switch icon style to ring and dark theme
         page.click('[data-set-key="iconStyle"][data-set-val="ring"]')

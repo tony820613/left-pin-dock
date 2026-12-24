@@ -41,8 +41,9 @@ export const DEFAULT_SETTINGS = {
   expandedTitleLines: 2, // 1 | 2 | 0 (unlimited)
 
   // Title character count limits
-  collapsedMaxChars: 8, // 0 = icon only
-  collapsedUnlimited: false,
+  collapsedMaxChars: 16, // 0 = icon only (when collapsedUnlimited is false)
+  collapsedUnlimited: true, // maximize available space by default
+  collapsedShowEllipsis: false, // do not waste space with "..." in collapsed zone
   expandedMaxChars: 60,
   expandedUnlimited: true,
   showEllipsis: true,

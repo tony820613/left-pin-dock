@@ -232,16 +232,17 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     const isIconOnly = !s.collapsedUnlimited && s.collapsedMaxChars === 0;
     const displayTitle = isIconOnly
       ? ''
-      : truncateByChars(fullTitle, s.collapsedMaxChars, s.collapsedUnlimited, s.showEllipsis);
+      : truncateByChars(fullTitle, s.collapsedMaxChars, s.collapsedUnlimited, s.collapsedShowEllipsis);
 
     const iconPosClass = s.collapsedIconPosition === 'top' ? 'icon-top' : '';
     const lineClass = `lines-${s.collapsedTextLines}`;
+    const ellipsisClass = s.collapsedShowEllipsis ? 'with-ellipsis' : '';
     const iconOnlyClass = isIconOnly && s.collapsedShowIcon ? 'icon-only' : '';
     const tabSource = group ? group.source : 'chrome';
     const groupIdAttr = group ? String(group.id) : '';
 
     return `
-      <div class="lpd-compact-tab ${iconPosClass} ${lineClass} ${iconOnlyClass} ${tab.active ? 'is-active' : ''}"
+      <div class="lpd-compact-tab ${iconPosClass} ${lineClass} ${ellipsisClass} ${iconOnlyClass} ${tab.active ? 'is-active' : ''}"
            draggable="true"
            data-drag-kind="tab"
            data-tab-source="${tabSource}"
@@ -339,8 +340,11 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         <button type="button" class="lpd-pill-btn ${s.collapsedColumns === 2 ? 'is-active' : ''}" data-action="cycle-collapsed-cols" title="切換單欄 / 雙欄並排（兩行顯示）">
           ${s.collapsedColumns === 'auto' ? '網格' : `${s.collapsedColumns}欄`}
         </button>
+        <button type="button" class="lpd-pill-btn ${s.collapsedTextLines === 2 ? 'is-active' : ''}" data-action="toggle-collapsed-lines" title="切換每項 1 行或 2 行文字以顯示更多標題">
+          ${s.collapsedTextLines}行
+        </button>
         <button type="button" class="lpd-pill-btn" data-action="cycle-collapsed-chars" title="快速切換摺疊區顯示字數">
-          ${s.collapsedUnlimited ? '全名' : (s.collapsedMaxChars === 0 ? '純圖標' : `${s.collapsedMaxChars}字`)}
+          ${s.collapsedUnlimited ? '滿寬' : (s.collapsedMaxChars === 0 ? '純圖標' : `${s.collapsedMaxChars}字`)}
         </button>
         <button type="button" class="lpd-pill-btn ${s.collapsedShowIcon ? 'is-active' : ''}" data-action="toggle-collapsed-icon" title="顯示或隱藏圖標">
           圖標
@@ -367,13 +371,13 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     if (partition.collapsedGroups.length > 0) {
       const groupHtmls = partition.collapsedGroups.map((grp) => {
         const c = getGroupColorInfo(grp.color);
-        const groupDisplayName = truncateByChars(grp.title, Math.max(6, s.collapsedMaxChars + 6), s.collapsedUnlimited, s.showEllipsis);
+        const groupDisplayName = truncateByChars(grp.title, Math.max(8, s.collapsedMaxChars + 8), s.collapsedUnlimited, s.collapsedShowEllipsis);
         const tabsHtml = s.collapsedShowGroupTabs
           ? `<div class="${getGridClass(s.collapsedColumns)}">${grp.tabs.map((t) => renderCompactTabHtml(t, grp, c.hex)).join('')}</div>`
           : '';
 
         return `
-          <div class="lpd-collapsed-group"
+          <div class="lpd-collapsed-group ${s.collapsedShowEllipsis ? 'with-ellipsis' : ''}"
                style="--group-color:${c.hex};--group-bg:${c.lightBg};"
                draggable="true"
                data-drag-kind="group"
@@ -644,12 +648,12 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <div class="lpd-setting-label-row">
             <span>摺疊區分頁名稱字數（0 = 純圖標）</span>
             <label style="display:flex;align-items:center;gap:4px;font-size:11px;">
-              <input type="checkbox" data-check-key="collapsedUnlimited" ${s.collapsedUnlimited ? 'checked' : ''} /> 不限
+              <input type="checkbox" data-check-key="collapsedUnlimited" ${s.collapsedUnlimited ? 'checked' : ''} /> 填滿空間
             </label>
           </div>
           <div class="lpd-range-wrap">
-            <input type="range" min="0" max="40" value="${s.collapsedMaxChars}" data-range-key="collapsedMaxChars" ${s.collapsedUnlimited ? 'disabled' : ''} />
-            <input type="number" min="0" max="60" value="${s.collapsedMaxChars}" class="lpd-num-input" data-num-key="collapsedMaxChars" ${s.collapsedUnlimited ? 'disabled' : ''} />
+            <input type="range" min="0" max="40" value="${s.collapsedMaxChars}" data-range-key="collapsedMaxChars" />
+            <input type="number" min="0" max="60" value="${s.collapsedMaxChars}" class="lpd-num-input" data-num-key="collapsedMaxChars" />
           </div>
         </div>
         <div class="lpd-setting-row is-col">
@@ -660,12 +664,16 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
             </label>
           </div>
           <div class="lpd-range-wrap">
-            <input type="range" min="8" max="120" value="${s.expandedMaxChars}" data-range-key="expandedMaxChars" ${s.expandedUnlimited ? 'disabled' : ''} />
-            <input type="number" min="4" max="200" value="${s.expandedMaxChars}" class="lpd-num-input" data-num-key="expandedMaxChars" ${s.expandedUnlimited ? 'disabled' : ''} />
+            <input type="range" min="8" max="120" value="${s.expandedMaxChars}" data-range-key="expandedMaxChars" />
+            <input type="number" min="4" max="200" value="${s.expandedMaxChars}" class="lpd-num-input" data-num-key="expandedMaxChars" />
           </div>
         </div>
         <div class="lpd-setting-row">
-          <span>截斷時顯示省略號 (…)</span>
+          <span>摺疊區截斷時顯示省略號 (…)</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="collapsedShowEllipsis" ${s.collapsedShowEllipsis ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
+        <div class="lpd-setting-row">
+          <span>展開區截斷時顯示省略號 (…)</span>
           <label class="lpd-switch"><input type="checkbox" data-check-key="showEllipsis" ${s.showEllipsis ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
         <div class="lpd-setting-row">
@@ -1198,6 +1206,12 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         return;
       }
 
+      if (action === 'toggle-collapsed-lines') {
+        const nextLines = state.settings.collapsedTextLines === 1 ? 2 : 1;
+        commitSettingsPatch({ collapsedTextLines: nextLines }, { renderSettings: true, immediate: true });
+        return;
+      }
+
       if (action === 'toggle-collapsed-icon') {
         commitSettingsPatch({ collapsedShowIcon: !state.settings.collapsedShowIcon }, { renderSettings: true, immediate: true });
         return;
@@ -1507,21 +1521,33 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
   // Settings drawer live inputs (do NOT rebuild settings DOM during range drag!)
   el.settingsBody.addEventListener('input', (e) => {
     const target = e.target;
-    if (target.dataset.rangeKey) {
-      const key = target.dataset.rangeKey;
-      const numVal = Number(target.value);
-      const numPeer = el.settingsBody.querySelector(`[data-num-key="${key}"]`);
-      if (numPeer) numPeer.value = String(numVal);
-      const valBadge = el.settingsBody.querySelector(`[data-val-for="${key}"]`);
-      if (valBadge) valBadge.textContent = `${numVal}px`;
-      commitSettingsPatch({ [key]: numVal }, { renderSettings: false });
-    } else if (target.dataset.numKey) {
-      const key = target.dataset.numKey;
+    if (target.dataset.rangeKey || target.dataset.numKey) {
+      const key = target.dataset.rangeKey || target.dataset.numKey;
       const numVal = Number(target.value);
       if (Number.isNaN(numVal)) return;
-      const rangePeer = el.settingsBody.querySelector(`[data-range-key="${key}"]`);
-      if (rangePeer) rangePeer.value = String(numVal);
-      commitSettingsPatch({ [key]: numVal }, { renderSettings: false });
+
+      if (target.dataset.rangeKey) {
+        const numPeer = el.settingsBody.querySelector(`[data-num-key="${key}"]`);
+        if (numPeer) numPeer.value = String(numVal);
+      } else {
+        const rangePeer = el.settingsBody.querySelector(`[data-range-key="${key}"]`);
+        if (rangePeer) rangePeer.value = String(numVal);
+      }
+
+      const valBadge = el.settingsBody.querySelector(`[data-val-for="${key}"]`);
+      if (valBadge) valBadge.textContent = `${numVal}px`;
+
+      const patch = { [key]: numVal };
+      if (key === 'collapsedMaxChars') {
+        patch.collapsedUnlimited = false;
+        const cb = el.settingsBody.querySelector('[data-check-key="collapsedUnlimited"]');
+        if (cb) cb.checked = false;
+      } else if (key === 'expandedMaxChars') {
+        patch.expandedUnlimited = false;
+        const cb = el.settingsBody.querySelector('[data-check-key="expandedUnlimited"]');
+        if (cb) cb.checked = false;
+      }
+      commitSettingsPatch(patch, { renderSettings: false });
     }
   });
 

@@ -34,6 +34,8 @@ test('mergeSettings clamps invalid numeric bounds and falls back invalid enums',
   assert.equal(s.collapsedIconSize, 32);
   assert.equal(s.collapsedPosition, 'top');
   assert.equal(s.collapsedColumns, 2);
+  assert.equal(s.collapsedUnlimited, true);
+  assert.equal(s.collapsedShowEllipsis, false);
 });
 
 test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mode', () => {
