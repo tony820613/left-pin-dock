@@ -104,6 +104,30 @@ test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mo
   });
   assert.equal(searched.collapsedPinnedTabs.length, 0);
   assert.deepEqual(searched.collapsedGroups.map((g) => g.title), ['設計參考']);
+
+  // When left sidebar is visible and keepTopGroupsCollapsedWhenSidebarOpen is true,
+  // a Chrome group that is collapsed on top (collapsed: true) can still expand in left sidebar via leftZone!
+  const independentLeft = partitionLeftItems({
+    ...baseData,
+    chromeGroups: [
+      {
+        id: 10,
+        title: 'AI 工具',
+        color: 'blue',
+        collapsed: true,
+        tabs: [{ id: 11, title: 'Claude', url: 'https://claude.ai', groupId: 10 }]
+      }
+    ],
+    dockedGroups: [],
+    pinnedGroupMeta: { cg_10: { pinned: true, leftZone: 'expanded' } },
+    settings: mergeSettings({ zoneMode: 'synced', keepTopGroupsCollapsedWhenSidebarOpen: true }),
+    leftSidebarVisible: true
+  });
+  assert.equal(independentLeft.collapsedGroups.length, 0);
+  assert.deepEqual(independentLeft.expandedGroups.map((g) => g.title), ['AI 工具']);
+
+  // Legacy autoCollapseInTopBar migration
+  assert.equal(mergeSettings({ autoCollapseInTopBar: false }).keepTopGroupsCollapsedWhenSidebarOpen, false);
 });
 
 test('normalizeUrlKey, formatDisplayUrl, prunePreviewCache, and fallback monogram work cleanly', () => {

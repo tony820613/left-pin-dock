@@ -205,7 +205,7 @@
       ],
       groups: [
         { id: 10, title: 'AI 工具箱', color: 'purple', collapsed: true },
-        { id: 20, title: '擴充功能開發', color: 'blue', collapsed: false }
+        { id: 20, title: '擴充功能開發', color: 'blue', collapsed: true }
       ],
       dockedGroups: [
         {
@@ -221,8 +221,8 @@
         }
       ],
       pinnedGroupMeta: {
-        cg_10: { pinned: true, customIcon: '🤖' },
-        cg_20: { pinned: true, customIcon: '🛠️' }
+        cg_10: { pinned: true, customIcon: '🤖', leftZone: 'collapsed' },
+        cg_20: { pinned: true, customIcon: '🛠️', leftZone: 'expanded' }
       },
       tabMeta: {},
       previews: {
@@ -250,7 +250,20 @@
     };
 
     const listeners = new Set();
+    const enforceMockTopCollapse = () => {
+      if (!mockStore.settings.keepTopGroupsCollapsedWhenSidebarOpen) return;
+      for (const g of mockStore.groups) {
+        if (!g.collapsed) {
+          const key = `cg_${g.id}`;
+          if (!mockStore.pinnedGroupMeta[key]?.leftZone) {
+            mockStore.pinnedGroupMeta[key] = { ...(mockStore.pinnedGroupMeta[key] || {}), leftZone: 'expanded' };
+          }
+          g.collapsed = true;
+        }
+      }
+    };
     const emit = () => {
+      enforceMockTopCollapse();
       renderTopBarAndWebpage();
       listeners.forEach((fn) => fn());
     };
@@ -299,6 +312,7 @@
       isExtensionContext: false,
       getState: async () => ({
         windowId: 1,
+        leftSidebarVisible: true,
         settings: mockStore.settings,
         pinnedTabs: mockStore.tabs.filter((t) => t.pinned),
         chromeGroups: mockStore.groups.map((g) => ({
@@ -334,11 +348,19 @@
       },
       toggleGroupZone: async (source, groupId, targetZone) => {
         const willCollapse = targetZone === 'collapsed';
+        const keepTopCollapsed = mockStore.settings.keepTopGroupsCollapsedWhenSidebarOpen;
         if (source === 'chrome') {
           const g = mockStore.groups.find((x) => x.id === groupId);
-          if (g) g.collapsed = willCollapse;
-          if (mockStore.settings.zoneMode === 'manual') {
-            mockStore.pinnedGroupMeta[`cg_${groupId}`] = { ...(mockStore.pinnedGroupMeta[`cg_${groupId}`] || {}), zoneOverride: targetZone };
+          const key = `cg_${groupId}`;
+          if (mockStore.settings.zoneMode === 'manual' || keepTopCollapsed) {
+            mockStore.pinnedGroupMeta[key] = {
+              ...(mockStore.pinnedGroupMeta[key] || {}),
+              leftZone: targetZone,
+              ...(mockStore.settings.zoneMode === 'manual' ? { zoneOverride: targetZone } : {})
+            };
+            if (g && keepTopCollapsed) g.collapsed = true;
+          } else {
+            if (g) g.collapsed = willCollapse;
           }
         } else {
           const dg = mockStore.dockedGroups.find((x) => x.id === groupId);
@@ -362,12 +384,13 @@
         const grp = mockStore.groups.find((g) => g.id === groupId);
         if (!grp) return;
         const grpTabs = mockStore.tabs.filter((t) => t.groupId === groupId);
+        const meta = mockStore.pinnedGroupMeta[`cg_${groupId}`] || {};
         mockStore.dockedGroups.unshift({
           id: uid('dg'),
           title: grp.title,
           color: grp.color,
-          customIcon: mockStore.pinnedGroupMeta[`cg_${groupId}`]?.customIcon || '📌',
-          collapsed: grp.collapsed,
+          customIcon: meta.customIcon || '📌',
+          collapsed: meta.leftZone ? meta.leftZone === 'collapsed' : grp.collapsed,
           tabs: grpTabs.map((t) => ({ id: uid('dt'), title: t.title, url: t.url }))
         });
         if (closeFromTop) {

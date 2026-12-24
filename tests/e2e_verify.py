@@ -97,10 +97,12 @@ def verify_demo_ui(port: int):
         # Close settings
         page.locator('.lpd-settings-header [data-action="toggle-settings"]').click()
 
-        # 6. Expand a collapsed group ("AI 工具箱") into Expanded Zone
+        # 6. Expand a collapsed group ("AI 工具箱") into Expanded Zone while top bar stays collapsed!
         page.locator('[data-zone-role="collapsed"] button[data-action="expand-group"]').first.click()
         expanded_text = page.locator('[data-zone-role="expanded"]').inner_text()
         assert "AI 工具箱" in expanded_text, "Clicking collapsed group should expand it into Expanded Zone"
+        top_pills_text = " ".join(page.locator("#sim-tabstrip .sim-top-group-pill").all_inner_texts())
+        assert "AI 工具箱 (已摺疊)" in top_pills_text, f"Top group should stay collapsed while sidebar is open, got {top_pills_text!r}"
 
         # 7. Dock a Chrome group to Left Only ("📥") -> keeps on left, frees top bar
         top_before = page.locator("#sim-tabstrip .sim-top-group-pill").count()
@@ -136,6 +138,53 @@ def verify_real_extension(port: int):
         ext_id = sw.url.split("/")[2]
         print(f"   -> Loaded extension ID: {ext_id}")
 
+        # Open Side Panel page directly in extension context (connects lpd-sidepanel-view port!)
+        sp_page = context.new_page()
+        sp_page.set_viewport_size({"width": 360, "height": 800})
+        sp_page.on("pageerror", lambda err: errors.append(f"sidepanel pageerror: {err}"))
+        sp_page.goto(f"chrome-extension://{ext_id}/sidepanel/sidepanel.html", wait_until="networkidle")
+        sp_page.wait_for_selector(".lpd-root")
+        sp_page.wait_for_selector('[data-role="splitter"]')
+
+        # Verify creating an expanded Chrome Tab Group automatically collapses on top while Side Panel is open,
+        # stays collapsed even after activating a tab inside it, and can still expand in LeftPin Dock!
+        collapse_check = sp_page.evaluate("""async () => {
+          const t1 = await chrome.tabs.create({ url: 'https://example.com', active: false });
+          const t2 = await chrome.tabs.create({ url: 'https://example.org', active: false });
+          const gid = await chrome.tabs.group({ tabIds: [t1.id, t2.id] });
+          await chrome.tabGroups.update(gid, { title: 'PinnedTopTest', color: 'blue', collapsed: false });
+          await new Promise((r) => setTimeout(r, 300));
+          const afterCreate = await chrome.tabGroups.get(gid);
+
+          // Activate tab t2 via extension message (which Chrome normally auto-expands)
+          await new Promise((resolve) => {
+            chrome.runtime.sendMessage({ type: 'ACTIVATE_TAB', tabId: t2.id }, resolve);
+          });
+          await new Promise((r) => setTimeout(r, 300));
+          const afterActivate = await chrome.tabGroups.get(gid);
+
+          // Expand inside Left Panel -> top Chrome group MUST remain collapsed!
+          await new Promise((resolve) => {
+            chrome.runtime.sendMessage({ type: 'TOGGLE_GROUP_ZONE', source: 'chrome', groupId: gid, targetZone: 'expanded' }, resolve);
+          });
+          await new Promise((r) => setTimeout(r, 200));
+          const afterLeftExpand = await chrome.tabGroups.get(gid);
+
+          return {
+            gid,
+            afterCreateCollapsed: afterCreate.collapsed,
+            afterActivateCollapsed: afterActivate.collapsed,
+            afterLeftExpandCollapsed: afterLeftExpand.collapsed
+          };
+        }""")
+        assert collapse_check["afterCreateCollapsed"] is True, f"Expected top group auto-collapsed on create: {collapse_check}"
+        assert collapse_check["afterActivateCollapsed"] is True, f"Expected top group to stay collapsed after tab activation: {collapse_check}"
+        assert collapse_check["afterLeftExpandCollapsed"] is True, f"Expected top group to stay collapsed when expanded in Left Panel: {collapse_check}"
+
+        sp_page.wait_for_timeout(200)
+        assert "PinnedTopTest" in sp_page.locator('[data-zone-role="expanded"]').inner_text()
+        sp_page.screenshot(path=str(SCRATCH_DIR / "real_sidepanel.png"))
+
         # Open Options page and enable In-Page Left Drawer
         opt_page = context.new_page()
         opt_page.on("pageerror", lambda err: errors.append(f"options pageerror: {err}"))
@@ -144,15 +193,6 @@ def verify_real_extension(port: int):
         opt_page.click("#toggle-drawer-btn")
         opt_page.wait_for_timeout(300)
         assert "關閉網頁左側內嵌欄" in opt_page.locator("#toggle-drawer-btn").inner_text()
-
-        # Open Side Panel page directly in extension context
-        sp_page = context.new_page()
-        sp_page.set_viewport_size({"width": 360, "height": 800})
-        sp_page.on("pageerror", lambda err: errors.append(f"sidepanel pageerror: {err}"))
-        sp_page.goto(f"chrome-extension://{ext_id}/sidepanel/sidepanel.html", wait_until="networkidle")
-        sp_page.wait_for_selector(".lpd-root")
-        sp_page.wait_for_selector('[data-role="splitter"]')
-        sp_page.screenshot(path=str(SCRATCH_DIR / "real_sidepanel.png"))
 
         # Open a real HTTP page and verify Content Script Shadow-DOM Left Drawer mounts on the left!
         web_page = context.new_page()

@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS = {
   accordionExpand: false,
 
   includeAllTabGroups: true, // show Chrome native tabGroups + pinned tabs alongside docked groups
-  autoCollapseInTopBar: false, // collapse Chrome tabGroups in top strip when managed on left
+  keepTopGroupsCollapsedWhenSidebarOpen: true, // keep top Chrome pinned groups collapsed while left sidebar is visible
 
   // Two-row / two-column layout ("兩行顯示")
   collapsedColumns: 2, // 1 | 2 | 3 | 'auto'

@@ -13,6 +13,11 @@ const MENU_TOGGLE_LEFT_DRAWER = 'lpd_toggle_left_drawer';
 
 let captureTimer = null;
 let broadcastTimer = null;
+let enforceTimers = new Map();
+const lastCollapseAttempt = new Map(); // groupId -> timestamp
+const openSidePanelWindows = new Map(); // windowId -> count
+const sidePanelPorts = new Map(); // port -> windowId | null
+const drawerPorts = new Map(); // port -> { windowId: number | null, pinned: boolean }
 
 async function getStore(keys) {
   return chrome.storage.local.get(keys);
@@ -25,6 +30,80 @@ async function getSettings() {
 
 function isHttpUrl(url) {
   return typeof url === 'string' && (url.startsWith('http://') || url.startsWith('https://'));
+}
+
+function isLeftSidebarVisible(windowId, settings) {
+  if (settings?.inPageDrawerEnabled && settings?.inPageDrawerPinned !== false) {
+    return true;
+  }
+  for (const [, wid] of sidePanelPorts.entries()) {
+    if (windowId == null || wid == null || wid === windowId) return true;
+  }
+  if (typeof windowId === 'number' && (openSidePanelWindows.get(windowId) || 0) > 0) {
+    return true;
+  }
+  for (const [, info] of drawerPorts.entries()) {
+    if (info?.pinned && (windowId == null || info.windowId == null || info.windowId === windowId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = true } = {}) {
+  const settings = await getSettings();
+  if (!settings.keepTopGroupsCollapsedWhenSidebarOpen) return false;
+
+  const queryInfo = typeof windowId === 'number' ? { windowId } : {};
+  const [groups, store] = await Promise.all([
+    chrome.tabGroups.query(queryInfo).catch(() => []),
+    getStore([STORAGE_KEYS.PINNED_GROUP_META])
+  ]);
+  if (!groups.length) return false;
+
+  const meta = { ...(store[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
+  let metaDirty = false;
+  let collapsedAny = false;
+  const now = Date.now();
+
+  for (const g of groups) {
+    if (!isLeftSidebarVisible(g.windowId, settings)) continue;
+    const key = `cg_${g.id}`;
+    const isManaged = Boolean(meta[key]?.pinned) || Boolean(settings.includeAllTabGroups);
+    if (!isManaged || g.collapsed) continue;
+
+    if (now - (lastCollapseAttempt.get(g.id) || 0) < 300) continue;
+    lastCollapseAttempt.set(g.id, now);
+
+    if (preserveLeftZones && !meta[key]?.leftZone) {
+      meta[key] = { ...(meta[key] || {}), leftZone: 'expanded' };
+      metaDirty = true;
+    }
+
+    await chrome.tabGroups.update(g.id, { collapsed: true }).catch(() => {});
+    collapsedAny = true;
+  }
+
+  if (metaDirty) {
+    await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+  }
+  if (collapsedAny) {
+    scheduleBroadcast();
+  }
+  return collapsedAny;
+}
+
+function scheduleEnforceCollapse(windowId = null, delayMs = 60) {
+  const key = windowId ?? 'all';
+  const prev = enforceTimers.get(key);
+  if (prev) clearTimeout(prev);
+  enforceTimers.set(
+    key,
+    setTimeout(() => {
+      enforceTimers.delete(key);
+      enforceTopGroupsCollapsed(windowId).catch(() => {});
+    }, delayMs)
+  );
 }
 
 async function downscaleThumbnail(dataUrl, targetWidth = 320) {
@@ -170,6 +249,7 @@ async function getWindowSnapshot(windowId = null) {
 
   return {
     windowId: targetWindowId,
+    leftSidebarVisible: isLeftSidebarVisible(targetWindowId, settings),
     settings,
     pinnedTabs,
     chromeGroups,
@@ -311,6 +391,56 @@ chrome.commands?.onCommand.addListener(async (command) => {
   }
 });
 
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === 'lpd-sidepanel-view') {
+    sidePanelPorts.set(port, null);
+    port.onMessage.addListener((msg) => {
+      if (msg?.type === 'REGISTER_VIEW') {
+        const wid = typeof msg.windowId === 'number' ? msg.windowId : null;
+        sidePanelPorts.set(port, wid);
+        enforceTopGroupsCollapsed(wid).catch(() => {});
+        scheduleBroadcast();
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      sidePanelPorts.delete(port);
+      scheduleBroadcast();
+    });
+  } else if (port.name === 'lpd-drawer-view') {
+    const wid = port.sender?.tab?.windowId ?? null;
+    drawerPorts.set(port, { windowId: wid, pinned: true });
+    port.onMessage.addListener((msg) => {
+      if (msg?.type === 'REGISTER_VIEW') {
+        const pinned = msg.pinned !== false;
+        drawerPorts.set(port, { windowId: wid, pinned });
+        if (pinned) enforceTopGroupsCollapsed(wid).catch(() => {});
+        scheduleBroadcast();
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      drawerPorts.delete(port);
+      scheduleBroadcast();
+    });
+  }
+});
+
+chrome.sidePanel?.onOpened?.addListener(({ windowId }) => {
+  if (typeof windowId === 'number') {
+    openSidePanelWindows.set(windowId, (openSidePanelWindows.get(windowId) || 0) + 1);
+    scheduleEnforceCollapse(windowId, 30);
+    scheduleBroadcast();
+  }
+});
+
+chrome.sidePanel?.onClosed?.addListener(({ windowId }) => {
+  if (typeof windowId === 'number') {
+    const next = Math.max(0, (openSidePanelWindows.get(windowId) || 1) - 1);
+    if (next === 0) openSidePanelWindows.delete(windowId);
+    else openSidePanelWindows.set(windowId, next);
+    scheduleBroadcast();
+  }
+});
+
 // Relay tab & tabGroup events
 for (const ev of [
   chrome.tabs.onCreated,
@@ -323,25 +453,41 @@ for (const ev of [
   ev.addListener(() => scheduleBroadcast());
 }
 
-chrome.tabs.onActivated.addListener(({ tabId }) => {
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   scheduleBroadcast();
   schedulePreviewCapture(tabId, 550);
+  scheduleEnforceCollapse(windowId, 50);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.title || changeInfo.favIconUrl || changeInfo.pinned !== undefined || changeInfo.groupId !== undefined || changeInfo.audible !== undefined || changeInfo.discarded !== undefined || changeInfo.status === 'complete') {
     scheduleBroadcast();
   }
+  if (changeInfo.groupId !== undefined && tab?.windowId != null) {
+    scheduleEnforceCollapse(tab.windowId, 60);
+  }
   if (changeInfo.status === 'complete' && tab?.active && isHttpUrl(tab.url)) {
     schedulePreviewCapture(tabId, 450);
   }
 });
 
+chrome.tabGroups.onCreated.addListener((group) => {
+  scheduleBroadcast();
+  if (!group.collapsed) {
+    scheduleEnforceCollapse(group.windowId, 40);
+  }
+});
+
+chrome.tabGroups.onUpdated.addListener((group) => {
+  scheduleBroadcast();
+  if (!group.collapsed) {
+    scheduleEnforceCollapse(group.windowId, 40);
+  }
+});
+
 for (const ev of [
-  chrome.tabGroups.onCreated,
   chrome.tabGroups.onRemoved,
-  chrome.tabGroups.onMoved,
-  chrome.tabGroups.onUpdated
+  chrome.tabGroups.onMoved
 ]) {
   ev.addListener(() => scheduleBroadcast());
 }
@@ -365,6 +511,9 @@ async function handleMessage(msg, sender) {
       const current = await getSettings();
       const next = mergeSettings({ ...current, ...(msg.patch || {}) });
       await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: next });
+      if (next.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, next)) {
+        await enforceTopGroupsCollapsed(windowId).catch(() => {});
+      }
       scheduleBroadcast();
       return next;
     }
@@ -374,6 +523,7 @@ async function handleMessage(msg, sender) {
       await chrome.tabs.update(tab.id, { active: true });
       if (tab.windowId) {
         await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        scheduleEnforceCollapse(tab.windowId, 45);
       }
       return true;
     }
@@ -401,6 +551,7 @@ async function handleMessage(msg, sender) {
       if (msg.source === 'chrome') {
         const created = await chrome.tabs.create({ windowId: windowId ?? undefined, active: true });
         await chrome.tabs.group({ tabIds: [created.id], groupId: msg.groupId });
+        scheduleEnforceCollapse(created.windowId ?? windowId, 45);
       } else {
         const activeTabs = await chrome.tabs.query({ active: true, currentWindow: true });
         const active = activeTabs[0];
@@ -430,23 +581,52 @@ async function handleMessage(msg, sender) {
       const settings = await getSettings();
       const targetZone = msg.targetZone; // 'collapsed' | 'expanded'
       const willCollapse = targetZone === 'collapsed';
+      const keepTopCollapsed =
+        settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, settings);
 
       if (msg.source === 'chrome') {
         const store = await getStore([STORAGE_KEYS.PINNED_GROUP_META]);
         const meta = { ...(store[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
         const key = `cg_${msg.groupId}`;
 
-        if (settings.zoneMode === 'manual') {
-          meta[key] = { ...(meta[key] || {}), zoneOverride: targetZone };
+        if (settings.zoneMode === 'manual' || keepTopCollapsed) {
+          meta[key] = {
+            ...(meta[key] || {}),
+            leftZone: targetZone,
+            ...(settings.zoneMode === 'manual' ? { zoneOverride: targetZone } : {})
+          };
+
+          if (!willCollapse && settings.accordionExpand) {
+            const allGroups = await chrome.tabGroups
+              .query({ windowId: windowId ?? chrome.windows.WINDOW_ID_CURRENT })
+              .catch(() => []);
+            for (const g of allGroups) {
+              if (g.id !== msg.groupId) {
+                const otherKey = `cg_${g.id}`;
+                meta[otherKey] = {
+                  ...(meta[otherKey] || {}),
+                  leftZone: 'collapsed',
+                  ...(settings.zoneMode === 'manual' ? { zoneOverride: 'collapsed' } : {})
+                };
+              }
+            }
+          }
+
           await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+          if (keepTopCollapsed) {
+            await chrome.tabGroups.update(msg.groupId, { collapsed: true }).catch(() => {});
+          }
         } else {
-          if (meta[key]?.zoneOverride) {
+          if (meta[key]?.zoneOverride || meta[key]?.leftZone) {
             delete meta[key].zoneOverride;
+            delete meta[key].leftZone;
             await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
           }
           await chrome.tabGroups.update(msg.groupId, { collapsed: willCollapse });
           if (!willCollapse && settings.accordionExpand) {
-            const allGroups = await chrome.tabGroups.query({ windowId: windowId ?? chrome.windows.WINDOW_ID_CURRENT }).catch(() => []);
+            const allGroups = await chrome.tabGroups
+              .query({ windowId: windowId ?? chrome.windows.WINDOW_ID_CURRENT })
+              .catch(() => []);
             for (const g of allGroups) {
               if (g.id !== msg.groupId && !g.collapsed) {
                 await chrome.tabGroups.update(g.id, { collapsed: true }).catch(() => {});
@@ -467,6 +647,31 @@ async function handleMessage(msg, sender) {
           }
         }
         await chrome.storage.local.set({ [STORAGE_KEYS.DOCKED_GROUPS]: docked });
+
+        if (!willCollapse && settings.accordionExpand) {
+          const metaStore = await getStore([STORAGE_KEYS.PINNED_GROUP_META]);
+          const meta = { ...(metaStore[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
+          const allGroups = await chrome.tabGroups
+            .query({ windowId: windowId ?? chrome.windows.WINDOW_ID_CURRENT })
+            .catch(() => []);
+          let metaChanged = false;
+          for (const g of allGroups) {
+            const otherKey = `cg_${g.id}`;
+            if (keepTopCollapsed || settings.zoneMode === 'manual') {
+              meta[otherKey] = {
+                ...(meta[otherKey] || {}),
+                leftZone: 'collapsed',
+                ...(settings.zoneMode === 'manual' ? { zoneOverride: 'collapsed' } : {})
+              };
+              metaChanged = true;
+            } else if (!g.collapsed) {
+              await chrome.tabGroups.update(g.id, { collapsed: true }).catch(() => {});
+            }
+          }
+          if (metaChanged) {
+            await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+          }
+        }
       }
 
       if (!willCollapse && settings.accordionExpand && msg.source === 'chrome') {
@@ -504,8 +709,15 @@ async function handleMessage(msg, sender) {
       await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
       if (msg.pinned) {
         const settings = await getSettings();
-        if (settings.autoCollapseInTopBar) {
-          await chrome.tabGroups.update(msg.groupId, { collapsed: true }).catch(() => {});
+        if (settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, settings)) {
+          const grp = await chrome.tabGroups.get(msg.groupId).catch(() => null);
+          if (grp && !grp.collapsed) {
+            if (!meta[key].leftZone) {
+              meta[key].leftZone = 'expanded';
+              await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+            }
+            await chrome.tabGroups.update(msg.groupId, { collapsed: true }).catch(() => {});
+          }
         }
       }
       scheduleBroadcast();
@@ -529,7 +741,7 @@ async function handleMessage(msg, sender) {
         title: meta.customTitle || group.title || '釘選群組',
         color: group.color || 'blue',
         customIcon: meta.customIcon || '📌',
-        collapsed: Boolean(group.collapsed),
+        collapsed: meta.leftZone ? meta.leftZone === 'collapsed' : Boolean(group.collapsed),
         tabs: groupTabs.map((t) => ({
           id: uid('dt'),
           url: t.url || '',
@@ -558,6 +770,7 @@ async function handleMessage(msg, sender) {
       if (existing) {
         await chrome.tabs.update(existing.id, { active: true });
         await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+        scheduleEnforceCollapse(existing.windowId, 45);
       } else {
         await chrome.tabs.create({ windowId: windowId ?? undefined, url: msg.url, active: true });
       }
@@ -565,6 +778,7 @@ async function handleMessage(msg, sender) {
     }
 
     case 'RESTORE_DOCKED_GROUP': {
+      const settings = await getSettings();
       const store = await getStore([STORAGE_KEYS.DOCKED_GROUPS]);
       const docked = Array.isArray(store[STORAGE_KEYS.DOCKED_GROUPS]) ? [...store[STORAGE_KEYS.DOCKED_GROUPS]] : [];
       const idx = docked.findIndex((g) => g.id === msg.groupId);
@@ -583,10 +797,13 @@ async function handleMessage(msg, sender) {
       }
       if (createdIds.length > 0) {
         const newGroupId = await chrome.tabs.group({ tabIds: createdIds });
+        const keepTopCollapsed =
+          (settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, settings)) ||
+          Boolean(msg.collapseOnTop);
         await chrome.tabGroups.update(newGroupId, {
           title: grp.title,
           color: grp.color || 'blue',
-          collapsed: Boolean(msg.collapseOnTop)
+          collapsed: keepTopCollapsed
         });
       }
       if (msg.removeDocked) {
@@ -598,6 +815,7 @@ async function handleMessage(msg, sender) {
     }
 
     case 'CREATE_DOCKED_GROUP': {
+      const settings = await getSettings();
       const store = await getStore([STORAGE_KEYS.DOCKED_GROUPS]);
       const docked = Array.isArray(store[STORAGE_KEYS.DOCKED_GROUPS]) ? [...store[STORAGE_KEYS.DOCKED_GROUPS]] : [];
       const selectedTabIds = Array.isArray(msg.tabIds) ? msg.tabIds : [];
@@ -622,14 +840,21 @@ async function handleMessage(msg, sender) {
 
       if (msg.mode === 'chromeGroup' && selectedTabIds.length > 0) {
         const gid = await chrome.tabs.group({ tabIds: selectedTabIds });
+        const keepTopCollapsed =
+          (settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, settings)) ||
+          Boolean(msg.collapsed);
         await chrome.tabGroups.update(gid, {
           title: msg.title || '釘選群組',
           color: msg.color || 'blue',
-          collapsed: Boolean(msg.collapsed)
+          collapsed: keepTopCollapsed
         });
         const metaStore = await getStore([STORAGE_KEYS.PINNED_GROUP_META]);
         const meta = { ...(metaStore[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
-        meta[`cg_${gid}`] = { pinned: true, customIcon: msg.customIcon || '' };
+        meta[`cg_${gid}`] = {
+          pinned: true,
+          customIcon: msg.customIcon || '',
+          leftZone: msg.collapsed ? 'collapsed' : 'expanded'
+        };
         await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
       } else {
         const newGrp = {

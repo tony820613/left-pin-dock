@@ -108,6 +108,26 @@ export function mountLeftEdgeDrawer() {
   let pushPage = false;
   let originalBodyMarginLeft = '';
   let hasSavedOriginalMargin = false;
+  let viewPort = null;
+  let unmounted = false;
+
+  function notifyDrawerViewPort() {
+    if (unmounted || !chrome?.runtime?.connect) return;
+    if (!viewPort) {
+      try {
+        viewPort = chrome.runtime.connect({ name: 'lpd-drawer-view' });
+        viewPort.onDisconnect.addListener(() => {
+          viewPort = null;
+          if (!unmounted) setTimeout(notifyDrawerViewPort, 400);
+        });
+      } catch {
+        viewPort = null;
+      }
+    }
+    try {
+      viewPort?.postMessage({ type: 'REGISTER_VIEW', pinned: drawerPinned });
+    } catch {}
+  }
 
   function applyDrawerGeometry() {
     mountEl.style.width = `${drawerWidth}px`;
@@ -135,11 +155,13 @@ export function mountLeftEdgeDrawer() {
     drawerWidth = clamp(snap.settings.inPageDrawerWidth || 336, 240, 520);
     pushPage = Boolean(snap.settings.inPageDrawerPushPage);
     applyDrawerGeometry();
+    notifyDrawerViewPort();
   }
 
   handleEl.addEventListener('click', () => {
     drawerPinned = !drawerPinned;
     applyDrawerGeometry();
+    notifyDrawerViewPort();
     bridge.saveSettings({ inPageDrawerPinned: drawerPinned }).catch(() => {});
   });
 
@@ -171,6 +193,7 @@ export function mountLeftEdgeDrawer() {
       drawerWidth = clamp(s.inPageDrawerWidth || 336, 240, 520);
       pushPage = Boolean(s.inPageDrawerPushPage);
       applyDrawerGeometry();
+      notifyDrawerViewPort();
     }
   };
   chrome.storage.onChanged.addListener(storageListener);
@@ -179,7 +202,9 @@ export function mountLeftEdgeDrawer() {
 
   return {
     unmount: () => {
+      unmounted = true;
       chrome.storage.onChanged.removeListener(storageListener);
+      try { viewPort?.disconnect(); } catch {}
       controller.destroy();
       if (hasSavedOriginalMargin) {
         document.documentElement.style.marginLeft = originalBodyMarginLeft;

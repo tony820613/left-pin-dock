@@ -14,6 +14,11 @@ export function clamp(value, min, max) {
  */
 export function mergeSettings(raw) {
   const next = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) };
+  if (raw && raw.keepTopGroupsCollapsedWhenSidebarOpen === undefined && raw.autoCollapseInTopBar !== undefined) {
+    next.keepTopGroupsCollapsedWhenSidebarOpen = Boolean(raw.autoCollapseInTopBar);
+  } else {
+    next.keepTopGroupsCollapsedWhenSidebarOpen = Boolean(next.keepTopGroupsCollapsedWhenSidebarOpen);
+  }
   next.splitRatio = clamp(next.splitRatio, 0.12, 0.88);
   next.collapsedMaxChars = clamp(Math.round(next.collapsedMaxChars), 0, 60);
   next.expandedMaxChars = clamp(Math.round(next.expandedMaxChars), 4, 200);
@@ -155,7 +160,8 @@ export function partitionLeftItems({
   tabMeta = {},
   settings,
   focusedGroupKey = null,
-  searchQuery = ''
+  searchQuery = '',
+  leftSidebarVisible = false
 }) {
   const q = String(searchQuery || '').trim().toLowerCase();
   const matchesQuery = (tab, groupTitle = '') => {
@@ -188,6 +194,7 @@ export function partitionLeftItems({
       pinned: isPinnedGroup,
       customIcon: meta.customIcon || '',
       zoneOverride: meta.zoneOverride || null,
+      leftZone: meta.leftZone || null,
       tabs
     });
   }
@@ -208,6 +215,7 @@ export function partitionLeftItems({
       pinned: true,
       customIcon: dg.customIcon || '📌',
       zoneOverride: dg.zoneOverride || null,
+      leftZone: null,
       tabs
     });
   }
@@ -241,11 +249,17 @@ export function partitionLeftItems({
         expandedGroups.push(grp);
       }
     } else if (settings.zoneMode === 'manual') {
-      const target = grp.zoneOverride || (grp.collapsed ? 'collapsed' : 'expanded');
+      const target = grp.zoneOverride || grp.leftZone || (grp.collapsed ? 'collapsed' : 'expanded');
+      if (target === 'expanded') expandedGroups.push(grp);
+      else collapsedGroups.push(grp);
+    } else if (grp.source === 'chrome' && settings.keepTopGroupsCollapsedWhenSidebarOpen && leftSidebarVisible) {
+      // Top Chrome strip keeps groups collapsed while left sidebar is open;
+      // leftZone tracks collapsed vs expanded display inside LeftPin Dock independently.
+      const target = grp.leftZone || (grp.collapsed ? 'collapsed' : 'expanded');
       if (target === 'expanded') expandedGroups.push(grp);
       else collapsedGroups.push(grp);
     } else {
-      // 'synced' default: strictly mirror collapsed state
+      // 'synced' default when not forcing top collapsed: strictly mirror collapsed state
       if (grp.collapsed) {
         collapsedGroups.push(grp);
       } else {

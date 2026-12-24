@@ -27,6 +27,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
 
   let state = {
     windowId: null,
+    leftSidebarVisible: true,
     settings: mergeSettings({}),
     pinnedTabs: [],
     chromeGroups: [],
@@ -421,6 +422,9 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         <span class="lpd-count-badge">${totalCount}</span>
       </div>
       <div class="lpd-pane-controls">
+        <button type="button" class="lpd-pill-btn ${s.keepTopGroupsCollapsedWhenSidebarOpen ? 'is-active' : ''}" data-action="toggle-keep-top-collapsed" title="顯示左側欄時，保持上方釘選群組收合狀態">
+          上方收合
+        </button>
         <button type="button" class="lpd-pill-btn ${s.expandedColumns === 2 ? 'is-active' : ''}" data-action="toggle-expanded-cols" title="切換單欄或雙欄預覽卡片">
           ${s.expandedColumns}欄
         </button>
@@ -513,7 +517,8 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       tabMeta: state.tabMeta,
       settings: s,
       focusedGroupKey: ui.focusedGroupKey,
-      searchQuery: ui.searchQuery
+      searchQuery: ui.searchQuery,
+      leftSidebarVisible: state.leftSidebarVisible
     });
 
     const totalItems =
@@ -571,6 +576,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
             <button type="button" class="lpd-seg-btn ${s.collapsedPosition === 'top' ? 'is-active' : ''}" data-set-key="collapsedPosition" data-set-val="top">上摺疊 / 下展開</button>
             <button type="button" class="lpd-seg-btn ${s.collapsedPosition === 'bottom' ? 'is-active' : ''}" data-set-key="collapsedPosition" data-set-val="bottom">上展開 / 下摺疊</button>
           </div>
+        </div>
+        <div class="lpd-setting-row">
+          <span>顯示左側欄時，保持上方釘選群組收合</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="keepTopGroupsCollapsedWhenSidebarOpen" ${s.keepTopGroupsCollapsedWhenSidebarOpen ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
         <div class="lpd-setting-row">
           <span>分群顯示模式</span>
@@ -1194,6 +1203,14 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         return;
       }
 
+      if (action === 'toggle-keep-top-collapsed') {
+        commitSettingsPatch(
+          { keepTopGroupsCollapsedWhenSidebarOpen: !state.settings.keepTopGroupsCollapsedWhenSidebarOpen },
+          { renderSettings: true, immediate: true }
+        );
+        return;
+      }
+
       if (action === 'toggle-expanded-cols') {
         const next = state.settings.expandedColumns === 1 ? 2 : 1;
         commitSettingsPatch({ expandedColumns: next }, { renderSettings: true, immediate: true });
@@ -1208,11 +1225,19 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       }
 
       if (action === 'collapse-all-expanded') {
-        for (const g of state.chromeGroups) {
-          if (!g.collapsed) await bridge.toggleGroupZone('chrome', g.id, 'collapsed');
-        }
-        for (const dg of state.dockedGroups) {
-          if (!dg.collapsed) await bridge.toggleGroupZone('docked', dg.id, 'collapsed');
+        const part = partitionLeftItems({
+          pinnedTabs: state.pinnedTabs,
+          chromeGroups: state.chromeGroups,
+          dockedGroups: state.dockedGroups,
+          pinnedGroupMeta: state.pinnedGroupMeta,
+          tabMeta: state.tabMeta,
+          settings: state.settings,
+          focusedGroupKey: ui.focusedGroupKey,
+          searchQuery: ui.searchQuery,
+          leftSidebarVisible: state.leftSidebarVisible
+        });
+        for (const grp of part.expandedGroups) {
+          await bridge.toggleGroupZone(grp.source, grp.id, 'collapsed');
         }
         await refreshState();
         return;
