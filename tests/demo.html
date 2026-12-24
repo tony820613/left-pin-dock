@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeftPin Dock — 瀏覽器模擬與互動測試台</title>
+  <link rel="stylesheet" href="../left-pin-dock/styles/panel.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+      background: #e9edf3;
+    }
+    .sim-browser {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+    .sim-top-chrome {
+      background: #dfe4ec;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+      padding: 8px 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .sim-tabstrip {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 0;
+    }
+    .sim-top-group-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      border-radius: 8px 8px 0 0;
+      font-size: 11.5px;
+      font-weight: 650;
+      color: #ffffff;
+      cursor: pointer;
+    }
+    .sim-top-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 9px 9px 0 0;
+      background: rgba(255, 255, 255, 0.55);
+      color: #334155;
+      font-size: 12px;
+      font-weight: 550;
+      cursor: pointer;
+      max-width: 190px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-bottom: none;
+    }
+    .sim-top-tab.is-active {
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 650;
+    }
+    .sim-omnibox-bar {
+      background: #ffffff;
+      margin: 0 -12px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid rgba(15, 23, 42, 0.06);
+      font-size: 12px;
+      color: #475569;
+    }
+    .sim-url-pill {
+      flex: 1;
+      background: #f1f5f9;
+      padding: 4px 12px;
+      border-radius: 999px;
+      color: #334155;
+      font-size: 12px;
+    }
+    .sim-body {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: row;
+    }
+    .sim-left-panel {
+      width: 344px;
+      min-width: 260px;
+      max-width: 520px;
+      height: 100%;
+      border-right: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: 2px 0 12px rgba(15, 23, 42, 0.05);
+      flex-shrink: 0;
+    }
+    .sim-webpage {
+      flex: 1 1 0;
+      background: #f8fafc;
+      padding: 28px 36px;
+      overflow-y: auto;
+      color: #1e293b;
+    }
+    .sim-webpage-card {
+      max-width: 720px;
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.09);
+      border-radius: 14px;
+      padding: 24px 28px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+    .sim-webpage-card h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+    .sim-webpage-card p {
+      color: #475569;
+      line-height: 1.65;
+    }
+    .sim-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.1);
+      color: #2563eb;
+      font-size: 11.5px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="sim-browser">
+    <div class="sim-top-chrome">
+      <div class="sim-tabstrip" id="sim-tabstrip"></div>
+      <div class="sim-omnibox-bar">
+        <span>頂部分頁列保持存在（一般分頁在上方，釘選群組移至左側）</span>
+        <span class="sim-url-pill" id="sim-url-pill">https://github.com/trending</span>
+      </div>
+    </div>
+    <div class="sim-body">
+      <div class="sim-left-panel" id="sim-left-mount"></div>
+      <div class="sim-webpage" id="sim-webpage"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { DEFAULT_SETTINGS, TAB_GROUP_COLORS } from '../left-pin-dock/shared/constants.js';
+    import { createFallbackMonogramUrl, mergeSettings, normalizeUrlKey, uid } from '../left-pin-dock/shared/utils.js';
+    import { mountLeftPinPanel } from '../left-pin-dock/shared/panel-core.js';
+
+    function makeThumb(title, bg1, bg2) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs>
+        <rect width="320" height="180" fill="url(#g)"/>
+        <rect x="18" y="20" width="284" height="24" rx="6" fill="rgba(255,255,255,0.22)"/>
+        <rect x="18" y="58" width="180" height="16" rx="4" fill="rgba(255,255,255,0.85)"/>
+        <rect x="18" y="84" width="250" height="12" rx="4" fill="rgba(255,255,255,0.55)"/>
+        <rect x="18" y="104" width="210" height="12" rx="4" fill="rgba(255,255,255,0.4)"/>
+        <text x="20" y="156" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="rgba(255,255,255,0.92)">${title}</text>
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    const mockStore = {
+      settings: mergeSettings({
+        ...DEFAULT_SETTINGS,
+        collapsedColumns: 2,
+        collapsedMaxChars: 8,
+        splitRatio: 0.42
+      }),
+      tabs: [
+        { id: 1, index: 0, pinned: true, groupId: -1, active: false, title: 'Gmail 收件匣 - 工作帳號', url: 'https://mail.google.com/mail/u/0/#inbox', audible: false, discarded: false },
+        { id: 2, index: 1, pinned: true, groupId: -1, active: false, title: 'Google 日曆 — 2026 排程', url: 'https://calendar.google.com/calendar/r', audible: false, discarded: false },
+        { id: 3, index: 2, pinned: true, groupId: -1, active: false, title: 'Notion 團隊知識庫與開發規格文件', url: 'https://www.notion.so/team/specs', audible: false, discarded: false },
+        { id: 4, index: 3, pinned: true, groupId: -1, active: false, title: 'Spotify Web Player — 專注背景音樂', url: 'https://open.spotify.com/playlist/focus', audible: true, discarded: false },
+
+        // Collapsed Chrome Tab Group
+        { id: 101, index: 4, pinned: false, groupId: 10, active: false, title: 'Claude Workspace — 程式設計對話', url: 'https://claude.ai/chats', audible: false, discarded: false },
+        { id: 102, index: 5, pinned: false, groupId: 10, active: false, title: 'Google AI Studio Prompt 測試台', url: 'https://aistudio.google.com/prompts', audible: false, discarded: true },
+        { id: 103, index: 6, pinned: false, groupId: 10, active: false, title: 'Perplexity 技術研究搜尋引擎', url: 'https://www.perplexity.ai/search', audible: false, discarded: false },
+        { id: 104, index: 7, pinned: false, groupId: 10, active: false, title: 'Hugging Face 模型排行榜與開源權重', url: 'https://huggingface.co/models', audible: false, discarded: true },
+
+        // Expanded Chrome Tab Group
+        { id: 201, index: 8, pinned: false, groupId: 20, active: true, title: 'Chrome Extensions Side Panel API 官方開發指南與架構說明', url: 'https://developer.chrome.com/docs/extensions/reference/api/sidePanel', audible: false, discarded: false },
+        { id: 202, index: 9, pinned: false, groupId: 20, active: false, title: 'MDN Web Docs — CSS Grid 雙欄排版與視窗捲動最佳實踐', url: 'https://developer.mozilla.org/zh-TW/docs/Web/CSS/CSS_grid_layout', audible: false, discarded: false },
+        { id: 203, index: 10, pinned: false, groupId: 20, active: false, title: 'GitHub Pull Request #428 — 支援拖動分區條與預覽快取', url: 'https://github.com/team/left-pin-dock/pull/428', audible: false, discarded: false },
+
+        // Regular ungrouped top tabs (MUST stay on top tab bar!)
+        { id: 301, index: 11, pinned: false, groupId: -1, active: false, title: '一般分頁：新聞頭條與今日焦點', url: 'https://news.ycombinator.com/', audible: false, discarded: false },
+        { id: 302, index: 12, pinned: false, groupId: -1, active: false, title: '一般分頁：Tailwind / CSS 色彩工具', url: 'https://uicolors.app/create', audible: false, discarded: false }
+      ],
+      groups: [
+        { id: 10, title: 'AI 工具箱', color: 'purple', collapsed: true },
+        { id: 20, title: '擴充功能開發', color: 'blue', collapsed: false }
+      ],
+      dockedGroups: [
+        {
+          id: 'dg_demo',
+          title: '常駐參考（僅左側）',
+          color: 'green',
+          customIcon: '📚',
+          collapsed: true,
+          tabs: [
+            { id: 'dt_1', title: 'Figma 設計規範系統', url: 'https://www.figma.com/design-system' },
+            { id: 'dt_2', title: 'Linear UI 元件與微互動筆記', url: 'https://linear.app/method' }
+          ]
+        }
+      ],
+      pinnedGroupMeta: {
+        cg_10: { pinned: true, customIcon: '🤖' },
+        cg_20: { pinned: true, customIcon: '🛠️' }
+      },
+      tabMeta: {},
+      previews: {
+        [normalizeUrlKey('https://developer.chrome.com/docs/extensions/reference/api/sidePanel')]: {
+          excerpt: 'Use the chrome.sidePanel API to host persistent extension UI alongside the main browser viewport while keeping the top tab strip intact.',
+          thumbnail: makeThumb('Chrome SidePanel API', '#1e40af', '#3b82f6'),
+          capturedAt: Date.now() - 45000
+        },
+        [normalizeUrlKey('https://developer.mozilla.org/zh-TW/docs/Web/CSS/CSS_grid_layout')]: {
+          excerpt: 'CSS Grid Layout 提供強大的二維網格版面系統，能輕鬆實作雙欄緊湊磚塊與響應式卡片排列。',
+          thumbnail: makeThumb('MDN CSS Grid', '#0f766e', '#14b8a6'),
+          capturedAt: Date.now() - 300000
+        },
+        [normalizeUrlKey('https://github.com/team/left-pin-dock/pull/428')]: {
+          excerpt: 'Implemented smooth pointer-capture splitter bar, configurable title character count, custom emoji overrides, and LRU preview cache.',
+          thumbnail: makeThumb('GitHub PR #428', '#18181b', '#3f3f46'),
+          capturedAt: Date.now() - 900000
+        },
+        [normalizeUrlKey('https://claude.ai/chats')]: {
+          excerpt: '最近的 AI 協作對話與程式碼架構討論紀錄，點擊即可切換分頁。',
+          thumbnail: makeThumb('Claude Chat', '#7c2d12', '#ea580c'),
+          capturedAt: Date.now() - 120000
+        }
+      }
+    };
+
+    const listeners = new Set();
+    const emit = () => {
+      renderTopBarAndWebpage();
+      listeners.forEach((fn) => fn());
+    };
+
+    function renderTopBarAndWebpage() {
+      const strip = document.getElementById('sim-tabstrip');
+      const activeTab = mockStore.tabs.find((t) => t.active) || mockStore.tabs[0];
+      document.getElementById('sim-url-pill').textContent = activeTab?.url || '';
+
+      const htmlParts = [];
+      // Show collapsed group pills & regular ungrouped tabs on top strip (mirroring Chrome)
+      for (const g of mockStore.groups) {
+        const c = TAB_GROUP_COLORS[g.color] || TAB_GROUP_COLORS.blue;
+        htmlParts.push(`<div class="sim-top-group-pill" style="background:${c.hex};">${g.title} ${g.collapsed ? '(已摺疊)' : ''}</div>`);
+        if (!g.collapsed) {
+          for (const t of mockStore.tabs.filter((x) => x.groupId === g.id)) {
+            htmlParts.push(`<div class="sim-top-tab ${t.active ? 'is-active' : ''}" data-sim-tab="${t.id}">${t.title}</div>`);
+          }
+        }
+      }
+      for (const t of mockStore.tabs.filter((x) => !x.pinned && x.groupId === -1)) {
+        htmlParts.push(`<div class="sim-top-tab ${t.active ? 'is-active' : ''}" data-sim-tab="${t.id}">${t.title}</div>`);
+      }
+      strip.innerHTML = htmlParts.join('');
+
+      strip.querySelectorAll('[data-sim-tab]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const id = Number(el.dataset.simTab);
+          mockStore.tabs.forEach((t) => { t.active = t.id === id; });
+          emit();
+        });
+      });
+
+      const wp = document.getElementById('sim-webpage');
+      const pv = mockStore.previews[normalizeUrlKey(activeTab?.url)] || {};
+      wp.innerHTML = `
+        <div class="sim-webpage-card">
+          <span class="sim-badge">目前瀏覽中分頁（頂部分頁列保持存在）</span>
+          <h2>${activeTab?.title || '未選擇分頁'}</h2>
+          <p>${pv.excerpt || '這是一般網頁瀏覽區域。左側為「LeftPin Dock」雙分區釘選群組管理欄：您可以拖曳中間分區條、在「縮小摺疊區」切換兩欄顯示或調整字數與圖標，或點擊群組展開查看完整網頁名與預覽。'}</p>
+        </div>
+      `;
+    }
+
+    const mockBridge = {
+      isExtensionContext: false,
+      getState: async () => ({
+        windowId: 1,
+        settings: mockStore.settings,
+        pinnedTabs: mockStore.tabs.filter((t) => t.pinned),
+        chromeGroups: mockStore.groups.map((g) => ({
+          ...g,
+          tabs: mockStore.tabs.filter((t) => t.groupId === g.id)
+        })),
+        ungroupedTabs: mockStore.tabs.filter((t) => !t.pinned && t.groupId === -1),
+        dockedGroups: mockStore.dockedGroups,
+        pinnedGroupMeta: mockStore.pinnedGroupMeta,
+        tabMeta: mockStore.tabMeta,
+        previews: mockStore.previews
+      }),
+      saveSettings: async (patch) => {
+        mockStore.settings = mergeSettings({ ...mockStore.settings, ...patch });
+        emit();
+        return mockStore.settings;
+      },
+      activateTab: async (tabId) => {
+        mockStore.tabs.forEach((t) => { t.active = t.id === tabId; });
+        emit();
+      },
+      closeTab: async (tabId) => {
+        mockStore.tabs = mockStore.tabs.filter((t) => t.id !== tabId);
+        emit();
+      },
+      moveTabInGroup: async () => {},
+      createTabInGroup: async (source, groupId) => {
+        if (source === 'chrome') {
+          const id = Date.now();
+          mockStore.tabs.push({ id, index: mockStore.tabs.length, pinned: false, groupId, active: false, title: `新分頁 ${id % 100}`, url: 'https://example.com/new' });
+        }
+        emit();
+      },
+      toggleGroupZone: async (source, groupId, targetZone) => {
+        const willCollapse = targetZone === 'collapsed';
+        if (source === 'chrome') {
+          const g = mockStore.groups.find((x) => x.id === groupId);
+          if (g) g.collapsed = willCollapse;
+          if (mockStore.settings.zoneMode === 'manual') {
+            mockStore.pinnedGroupMeta[`cg_${groupId}`] = { ...(mockStore.pinnedGroupMeta[`cg_${groupId}`] || {}), zoneOverride: targetZone };
+          }
+        } else {
+          const dg = mockStore.dockedGroups.find((x) => x.id === groupId);
+          if (dg) {
+            dg.collapsed = willCollapse;
+            dg.zoneOverride = mockStore.settings.zoneMode === 'manual' ? targetZone : null;
+          }
+        }
+        emit();
+      },
+      setTabZone: async (tabId, url, targetZone) => {
+        const key = normalizeUrlKey(url) || `tab_${tabId}`;
+        mockStore.tabMeta[key] = { ...(mockStore.tabMeta[key] || {}), zoneOverride: targetZone };
+        emit();
+      },
+      pinChromeGroup: async (groupId, pinned) => {
+        mockStore.pinnedGroupMeta[`cg_${groupId}`] = { ...(mockStore.pinnedGroupMeta[`cg_${groupId}`] || {}), pinned };
+        emit();
+      },
+      dockChromeGroupToLeft: async (groupId, closeFromTop) => {
+        const grp = mockStore.groups.find((g) => g.id === groupId);
+        if (!grp) return;
+        const grpTabs = mockStore.tabs.filter((t) => t.groupId === groupId);
+        mockStore.dockedGroups.unshift({
+          id: uid('dg'),
+          title: grp.title,
+          color: grp.color,
+          customIcon: mockStore.pinnedGroupMeta[`cg_${groupId}`]?.customIcon || '📌',
+          collapsed: grp.collapsed,
+          tabs: grpTabs.map((t) => ({ id: uid('dt'), title: t.title, url: t.url }))
+        });
+        if (closeFromTop) {
+          mockStore.tabs = mockStore.tabs.filter((t) => t.groupId !== groupId);
+          mockStore.groups = mockStore.groups.filter((g) => g.id !== groupId);
+        }
+        emit();
+      },
+      openDockedTab: async (url) => {
+        const existing = mockStore.tabs.find((t) => normalizeUrlKey(t.url) === normalizeUrlKey(url));
+        if (existing) {
+          mockStore.tabs.forEach((t) => { t.active = t.id === existing.id; });
+        } else {
+          mockStore.tabs.forEach((t) => { t.active = false; });
+          mockStore.tabs.push({ id: Date.now(), index: mockStore.tabs.length, pinned: false, groupId: -1, active: true, title: url, url });
+        }
+        emit();
+      },
+      restoreDockedGroup: async () => {},
+      createDockedGroup: async (payload) => {
+        const picked = mockStore.tabs.filter((t) => (payload.tabIds || []).includes(t.id));
+        mockStore.dockedGroups.unshift({
+          id: uid('dg'),
+          title: payload.title,
+          color: payload.color,
+          customIcon: payload.customIcon,
+          collapsed: Boolean(payload.collapsed),
+          tabs: picked.map((t) => ({ id: uid('dt'), title: t.title, url: t.url }))
+        });
+        if (payload.closeSourceTabs) {
+          mockStore.tabs = mockStore.tabs.filter((t) => !(payload.tabIds || []).includes(t.id));
+        }
+        emit();
+      },
+      deleteDockedGroup: async (groupId) => {
+        mockStore.dockedGroups = mockStore.dockedGroups.filter((g) => g.id !== groupId);
+        emit();
+      },
+      removeDockedTab: async (groupId, tabId) => {
+        const g = mockStore.dockedGroups.find((x) => x.id === groupId);
+        if (g) g.tabs = g.tabs.filter((t) => t.id !== tabId);
+        emit();
+      },
+      reorderDockedTab: async () => {},
+      saveGroupMeta: async (payload) => {
+        if (payload.source === 'chrome') {
+          const g = mockStore.groups.find((x) => x.id === payload.groupId);
+          if (g) {
+            if (payload.title !== undefined) g.title = payload.title;
+            if (payload.color !== undefined) g.color = payload.color;
+          }
+          mockStore.pinnedGroupMeta[`cg_${payload.groupId}`] = {
+            ...(mockStore.pinnedGroupMeta[`cg_${payload.groupId}`] || {}),
+            customIcon: payload.customIcon
+          };
+        } else {
+          const dg = mockStore.dockedGroups.find((x) => x.id === payload.groupId);
+          if (dg) {
+            if (payload.title !== undefined) dg.title = payload.title;
+            if (payload.color !== undefined) dg.color = payload.color;
+            if (payload.customIcon !== undefined) dg.customIcon = payload.customIcon;
+          }
+        }
+        emit();
+      },
+      saveTabMeta: async (payload) => {
+        const key = normalizeUrlKey(payload.url) || `tab_${payload.tabId}`;
+        mockStore.tabMeta[key] = { customTitle: payload.customTitle, customIcon: payload.customIcon };
+        emit();
+      },
+      captureTabPreview: async () => {},
+      openChromeAppearance: async () => {},
+      openOptionsPage: null,
+      getSidePanelLayout: async () => ({ side: 'left' }),
+      resolveFaviconUrl: (url, raw, title, accentHex) => createFallbackMonogramUrl(title, url, accentHex),
+      subscribe: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      }
+    };
+
+    renderTopBarAndWebpage();
+    mountLeftPinPanel(document.getElementById('sim-left-mount'), mockBridge, { mode: 'demo' });
+  </script>
+</body>
+</html>

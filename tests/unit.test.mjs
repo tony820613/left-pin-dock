@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  clamp,
+  createFallbackMonogramUrl,
+  formatDisplayUrl,
+  mergeSettings,
+  normalizeUrlKey,
+  partitionLeftItems,
+  prunePreviewCache,
+  truncateByChars
+} from '../left-pin-dock/shared/utils.js';
+
+test('truncateByChars handles CJK, emojis, zero-char icon mode, and unlimited', () => {
+  assert.equal(truncateByChars('GitHub 專案總覽 🚀', 0, false, true), '');
+  assert.equal(truncateByChars('GitHub 專案總覽 🚀', 8, false, true), 'GitHub 專…');
+  assert.equal(truncateByChars('🚀🎉🔥✅', 2, false, true), '🚀🎉…');
+  assert.equal(truncateByChars('🚀🎉🔥✅', 2, false, false), '🚀🎉');
+  assert.equal(truncateByChars('短標題', 10, false, true), '短標題');
+  assert.equal(truncateByChars('這是一個非常長的標題', 4, true, true), '這是一個非常長的標題');
+});
+
+test('mergeSettings clamps invalid numeric bounds and falls back invalid enums', () => {
+  const s = mergeSettings({
+    splitRatio: 0.99,
+    collapsedMaxChars: -5,
+    collapsedIconSize: 99,
+    collapsedPosition: 'middle',
+    collapsedColumns: 99
+  });
+  assert.equal(s.splitRatio, 0.88);
+  assert.equal(s.collapsedMaxChars, 0);
+  assert.equal(s.collapsedIconSize, 32);
+  assert.equal(s.collapsedPosition, 'top');
+  assert.equal(s.collapsedColumns, 2);
+});
+
+test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mode', () => {
+  const baseData = {
+    pinnedTabs: [
+      { id: 1, title: 'Gmail', url: 'https://mail.google.com', pinned: true, groupId: -1 },
+      { id: 2, title: 'Calendar', url: 'https://calendar.google.com', pinned: true, groupId: -1 }
+    ],
+    chromeGroups: [
+      {
+        id: 10,
+        title: 'AI 工具',
+        color: 'blue',
+        collapsed: true,
+        tabs: [{ id: 11, title: 'Claude', url: 'https://claude.ai', groupId: 10 }]
+      },
+      {
+        id: 20,
+        title: '工作開發',
+        color: 'green',
+        collapsed: false,
+        tabs: [{ id: 21, title: 'PR Review', url: 'https://github.com/pulls', groupId: 20 }]
+      }
+    ],
+    dockedGroups: [
+      {
+        id: 'dg_1',
+        title: '設計參考',
+        color: 'purple',
+        collapsed: true,
+        tabs: [{ id: 'dt_1', title: 'Linear Design', url: 'https://linear.app' }]
+      }
+    ],
+    pinnedGroupMeta: { cg_10: { pinned: true }, cg_20: { pinned: false, zoneOverride: 'collapsed' } },
+    tabMeta: { 'https://calendar.google.com/': { zoneOverride: 'expanded' } }
+  };
+
+  // Synced mode: follows collapsed flag strictly
+  const synced = partitionLeftItems({
+    ...baseData,
+    settings: mergeSettings({ zoneMode: 'synced', includeAllTabGroups: true })
+  });
+  assert.equal(synced.collapsedPinnedTabs.length, 1);
+  assert.equal(synced.expandedPinnedTabs.length, 1);
+  assert.deepEqual(synced.collapsedGroups.map((g) => g.title), ['AI 工具', '設計參考']);
+  assert.deepEqual(synced.expandedGroups.map((g) => g.title), ['工作開發']);
+
+  // Only explicitly pinned groups
+  const pinnedOnly = partitionLeftItems({
+    ...baseData,
+    settings: mergeSettings({ zoneMode: 'synced', includeAllTabGroups: false })
+  });
+  assert.deepEqual(pinnedOnly.collapsedGroups.map((g) => g.title), ['AI 工具', '設計參考']);
+  assert.equal(pinnedOnly.expandedGroups.length, 0);
+
+  // Manual mode honors zoneOverride
+  const manual = partitionLeftItems({
+    ...baseData,
+    settings: mergeSettings({ zoneMode: 'manual', includeAllTabGroups: true })
+  });
+  assert.deepEqual(manual.collapsedGroups.map((g) => g.title), ['AI 工具', '工作開發', '設計參考']);
+
+  // Search filter narrows across groups & tabs
+  const searched = partitionLeftItems({
+    ...baseData,
+    settings: mergeSettings({ zoneMode: 'synced', includeAllTabGroups: true }),
+    searchQuery: 'linear'
+  });
+  assert.equal(searched.collapsedPinnedTabs.length, 0);
+  assert.deepEqual(searched.collapsedGroups.map((g) => g.title), ['設計參考']);
+});
+
+test('normalizeUrlKey, formatDisplayUrl, prunePreviewCache, and fallback monogram work cleanly', () => {
+  assert.equal(normalizeUrlKey('https://example.com/docs/a#section'), 'https://example.com/docs/a');
+  assert.equal(formatDisplayUrl('https://www.github.com/anthropics/skills'), 'github.com/anthropics/skills');
+
+  const pruned = prunePreviewCache(
+    {
+      a: { capturedAt: 10 },
+      b: { capturedAt: 30 },
+      c: { capturedAt: 20 }
+    },
+    2
+  );
+  assert.deepEqual(Object.keys(pruned).sort(), ['b', 'c']);
+
+  const svg = createFallbackMonogramUrl('Notion 筆記', 'https://notion.so', '#2563EB');
+  assert.ok(svg.startsWith('data:image/svg+xml'));
+});

@@ -1,0 +1,86 @@
+{
+  "manifest_version": 3,
+  "name": "LeftPin Dock — 左側釘選群組分區欄",
+  "short_name": "LeftPin Dock",
+  "version": "1.0.0",
+  "description": "保留頂部分頁列，僅將釘選分頁與釘選群組移動至畫面左側。支援兩行/雙欄顯示、自訂分頁名稱字數與圖標、可拖動分區條切換摺疊與展開內容預覽。",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "sidePanel",
+    "storage",
+    "scripting",
+    "contextMenus",
+    "favicon"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "options_page": "options/options.html",
+  "action": {
+    "default_title": "開啟左側釘選群組欄 (LeftPin Dock)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "toggle-side-panel": {
+      "suggested_key": {
+        "default": "Alt+P"
+      },
+      "description": "切換 Chrome 原生左側釘選群組欄"
+    },
+    "toggle-left-drawer": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "切換網頁左側內嵌停駐欄"
+    },
+    "swap-panes": {
+      "description": "上下互換摺疊區與展開預覽區"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/left-drawer.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "_favicon/*",
+        "shared/*",
+        "styles/*",
+        "content/*",
+        "icons/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeftPin Dock — 進階設定與備份</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: rgba(15, 23, 42, 0.1);
+      --text: #14171f;
+      --muted: #5b6374;
+      --accent: #2563eb;
+      --danger: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #13151a;
+        --surface: #1b1e25;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #f1f3f8;
+        --muted: #a1a9ba;
+        --accent: #5b9bff;
+        --danger: #f87171;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 28px 16px 60px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hint {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    button.danger {
+      color: var(--danger);
+    }
+    .status {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--accent);
+      min-height: 18px;
+    }
+    ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    code {
+      background: rgba(128, 128, 128, 0.14);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>
+        <img src="../icons/icon32.png" width="28" height="28" alt="" />
+        LeftPin Dock — 左側釘選群組進階管理
+      </h1>
+      <div class="hint">
+        保留瀏覽器上方水平分頁列，僅將釘選分頁與釘選群組移至畫面左側。所有即時排版設定（兩行顯示、分頁字數、圖標與拖動分區條）皆可在側邊欄內即時調整並同步儲存。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>如何將原生側邊欄固定在畫面左側</h2>
+      <ol>
+        <li>點擊工具列上的 LeftPin Dock 圖標開啟側邊欄（或按快捷鍵 <code>Alt + P</code>）。</li>
+        <li>若側邊欄目前顯示在右側，請<strong>右鍵點擊側邊欄邊框</strong>並選擇「移至左側」，或前往 <code>chrome://settings/appearance</code> 將「側邊欄位置」設為<strong>左側</strong>。</li>
+        <li>若希望在不更動 Chrome 設定的情況下直接在網頁左側顯示，亦可啟用「網頁左側內嵌停駐欄」（快捷鍵 <code>Alt + Shift + P</code>）。</li>
+      </ol>
+      <div class="btn-row">
+        <button type="button" class="primary" id="open-appearance-btn">開啟 Chrome 外觀設定</button>
+        <button type="button" id="toggle-drawer-btn">切換網頁左側內嵌欄</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>備份、匯入與快取維護</h2>
+      <div class="row">
+        <div>
+          <div><strong>匯出 / 匯入設定與常駐釘選群組</strong></div>
+          <div class="hint">包含顯示字數、圖標樣式、分區比例與常駐左側的釘選群組清單。</div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="primary" id="export-btn">匯出 JSON 備份</button>
+          <button type="button" id="import-btn">匯入 JSON</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <div><strong>清除預覽快取</strong></div>
+          <div class="hint" id="cache-stats">計算中…</div>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="clear-previews-btn">清除預覽快取</button>
+          <button type="button" class="danger" id="reset-settings-btn">還原預設排版設定</button>
+        </div>
+      </div>
+
+      <div class="status" id="status-msg"></div>
+    </div>
+  </div>
+  <script type="module" src="./options.js"></script>
+</body>
+</html>
