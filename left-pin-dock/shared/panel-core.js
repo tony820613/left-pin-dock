@@ -14,7 +14,7 @@ import {
 
 const SVG_ICONS = {
   logo: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="3" y1="12" x2="9" y2="12"/></svg>`,
-  locate: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`,
+  locate: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`,
   search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
   plus: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   swap: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>`,
@@ -85,23 +85,6 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         </div>
       </header>
 
-      <div class="lpd-active-bar" data-role="active-bar">
-        <button type="button" class="lpd-active-current" data-action="locate-active-preview" title="點擊快速定位至目前分頁">
-          <span class="lpd-active-bar-dot" aria-hidden="true"></span>
-          <span class="lpd-active-bar-title" data-role="active-label">目前分頁</span>
-          <span class="lpd-active-bar-badge" data-role="active-badge" hidden></span>
-        </button>
-        <div class="lpd-active-controls">
-          <button type="button" class="lpd-nav-scope-btn" data-action="toggle-cycle-current-group" aria-pressed="false" title="切換巡迴範圍：開啟時只在目前群組內巡迴">本組</button>
-          <button type="button" class="lpd-nav-step-btn" data-action="prev-tab" title="上一分頁（不跳過已收合群組）">◀</button>
-          <button type="button" class="lpd-nav-step-btn" data-action="next-tab" title="下一分頁（不跳過已收合群組）">▶</button>
-          <button type="button" class="lpd-locate-btn" data-action="locate-active" title="快速定位至目前分頁">
-            ${SVG_ICONS.locate}
-            <span>定位目前分頁</span>
-          </button>
-        </div>
-      </div>
-
       <div class="lpd-search-wrap" data-role="search-wrap" hidden>
         <input type="search" class="lpd-search-input" data-role="search-input" placeholder="搜尋分頁名稱、群組或網址…" />
         <button type="button" class="lpd-pill-btn" data-action="clear-search">清除</button>
@@ -131,6 +114,23 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
             <button type="button" class="lpd-splitter-mini-btn" data-action="snap-top" title="縮小上區">▲</button>
             <button type="button" class="lpd-splitter-mini-btn" data-action="snap-mid" title="均分 50%">50%</button>
             <button type="button" class="lpd-splitter-mini-btn" data-action="snap-bottom" title="放大上區">▼</button>
+          </div>
+        </div>
+
+        <div class="lpd-active-bar" data-role="active-bar">
+          <button type="button" class="lpd-active-current" data-action="locate-active-preview" title="點擊快速定位至目前分頁">
+            <span class="lpd-active-bar-dot" aria-hidden="true"></span>
+            <span class="lpd-active-bar-title" data-role="active-label">目前分頁</span>
+            <span class="lpd-active-bar-badge" data-role="active-badge" hidden></span>
+          </button>
+          <div class="lpd-active-controls">
+            <button type="button" class="lpd-nav-scope-btn" data-action="toggle-cycle-current-group" aria-pressed="false" title="切換巡迴範圍：開啟時只在目前群組內巡迴">本組</button>
+            <button type="button" class="lpd-nav-step-btn" data-action="prev-tab" title="上一分頁（不跳過已收合群組）">◀</button>
+            <button type="button" class="lpd-nav-step-btn" data-action="next-tab" title="下一分頁（不跳過已收合群組）">▶</button>
+            <button type="button" class="lpd-locate-btn" data-action="locate-active" title="快速定位至目前分頁">
+              ${SVG_ICONS.locate}
+              <span>定位目前分頁</span>
+            </button>
           </div>
         </div>
 
@@ -200,9 +200,16 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     el.searchBtn.classList.toggle('is-active', ui.searchOpen);
   }
 
+  function getMiddleChromeHeight() {
+    const splitterH = el.splitter?.offsetHeight || 14;
+    const activeBarH = el.activeBar?.offsetHeight || 0;
+    return splitterH + activeBarH;
+  }
+
   function applySplitHeight(ratio) {
     const clamped = clamp(ratio, 0.12, 0.88);
-    el.topPane.style.height = `calc((100% - 14px) * ${clamped})`;
+    const midH = getMiddleChromeHeight();
+    el.topPane.style.height = `calc((100% - ${midH}px) * ${clamped})`;
     const topPct = Math.round(clamped * 100);
     el.splitterMeta.textContent = `${topPct}% / ${100 - topPct}%`;
   }
@@ -1347,8 +1354,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
   el.splitter.addEventListener('pointermove', (e) => {
     if (!isDraggingSplitter) return;
     const rect = el.workspace.getBoundingClientRect();
-    const usableHeight = Math.max(160, rect.height - 14);
-    const offset = clamp(e.clientY - rect.top - 7, 74, usableHeight - 74);
+    const midH = getMiddleChromeHeight();
+    const splitterH = el.splitter?.offsetHeight || 14;
+    const usableHeight = Math.max(160, rect.height - midH);
+    const offset = clamp(e.clientY - rect.top - splitterH / 2, 74, usableHeight - 74);
     const ratio = clamp(offset / usableHeight, 0.12, 0.88);
     state.settings.splitRatio = ratio;
     applySplitHeight(ratio);
@@ -2060,6 +2069,14 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
   const keyTarget = mode === 'sidepanel' || mode === 'demo' ? window : el.root;
   keyTarget.addEventListener('keydown', handlePanelKeydown, true);
 
+  let activeBarObserver = null;
+  if (typeof ResizeObserver === 'function' && el.activeBar) {
+    activeBarObserver = new ResizeObserver(() => {
+      applySplitHeight(state.settings.splitRatio);
+    });
+    activeBarObserver.observe(el.activeBar);
+  }
+
   const unsubscribe = bridge.subscribe
     ? bridge.subscribe(() => refreshState(), () => triggerQuickLocate())
     : () => {};
@@ -2070,6 +2087,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     locateActive: (opts) => locateActiveTabInPanes(opts).located,
     destroy: () => {
       unsubscribe();
+      activeBarObserver?.disconnect();
       keyTarget.removeEventListener('keydown', handlePanelKeydown, true);
       if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
       if (saveScrollTimer) clearTimeout(saveScrollTimer);

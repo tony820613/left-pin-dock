@@ -53,6 +53,25 @@ def verify_demo_ui(port: int):
             "el => getComputedStyle(el).textOverflow"
         )
         assert computed_overflow == "clip", f"Expected text-overflow: clip in collapsed zone, got {computed_overflow!r}"
+
+        mid_nav_geom = page.evaluate("""() => {
+            const top = document.querySelector('[data-pane="top"]')?.getBoundingClientRect();
+            const bar = document.querySelector('[data-role="active-bar"]')?.getBoundingClientRect();
+            const bot = document.querySelector('[data-pane="bottom"]')?.getBoundingClientRect();
+            const scopeBtn = document.querySelector('[data-action="toggle-cycle-current-group"]')?.getBoundingClientRect();
+            const prevBtn = document.querySelector('[data-action="prev-tab"]')?.getBoundingClientRect();
+            const nextBtn = document.querySelector('[data-action="next-tab"]')?.getBoundingClientRect();
+            const locateBtn = document.querySelector('[data-action="locate-active"]')?.getBoundingClientRect();
+            return { top, bar, bot, scopeBtn, prevBtn, nextBtn, locateBtn };
+        }""")
+        assert mid_nav_geom["top"]["bottom"] <= mid_nav_geom["bar"]["top"] + 1, f"Expected active-bar below top pane: {mid_nav_geom}"
+        assert mid_nav_geom["bar"]["bottom"] <= mid_nav_geom["bot"]["top"] + 1, f"Expected active-bar above bottom pane: {mid_nav_geom}"
+        for btn_name in ("scopeBtn", "prevBtn", "nextBtn", "locateBtn"):
+            b = mid_nav_geom[btn_name]
+            assert b["height"] >= 42, f"Expected doubled button height >= 42px for {btn_name}: {b}"
+            assert b["right"] <= mid_nav_geom["bar"]["right"] + 1, f"Expected {btn_name} to fit inside bar: {b} vs {mid_nav_geom['bar']}"
+        assert mid_nav_geom["prevBtn"]["width"] >= 42 and mid_nav_geom["nextBtn"]["width"] >= 42
+
         page.screenshot(path=str(SCRATCH_DIR / "demo_light_default.png"))
 
         # 3. Drag splitter bar down and verify top pane grows smoothly
@@ -468,6 +487,19 @@ def verify_real_extension(port: int):
         assert real_located["activeTabId"] == last_tab_id, f"Expected active tab {last_tab_id}: {real_located}"
         assert real_located["hasActiveGroup"] is True, f"Expected active group highlight in real sidepanel: {real_located}"
         assert real_located["scrollTop"] > 0 and real_located["inView"], f"Expected real sidepanel to auto-scroll to tab {last_tab_id}: {real_located}"
+
+        real_mid_geom = sp_page.evaluate("""() => {
+            const top = document.querySelector('[data-pane="top"]')?.getBoundingClientRect();
+            const bar = document.querySelector('[data-role="active-bar"]')?.getBoundingClientRect();
+            const bot = document.querySelector('[data-pane="bottom"]')?.getBoundingClientRect();
+            const prevBtn = document.querySelector('[data-action="prev-tab"]')?.getBoundingClientRect();
+            const nextBtn = document.querySelector('[data-action="next-tab"]')?.getBoundingClientRect();
+            const locateBtn = document.querySelector('[data-action="locate-active"]')?.getBoundingClientRect();
+            return { top, bar, bot, prevBtn, nextBtn, locateBtn };
+        }""")
+        assert real_mid_geom["top"]["bottom"] <= real_mid_geom["bar"]["top"] + 1
+        assert real_mid_geom["bar"]["bottom"] <= real_mid_geom["bot"]["top"] + 1
+        assert real_mid_geom["prevBtn"]["height"] >= 42 and real_mid_geom["nextBtn"]["height"] >= 42 and real_mid_geom["locateBtn"]["height"] >= 42
 
         sp_page.wait_for_timeout(300)
         sp_page.screenshot(path=str(SCRATCH_DIR / "real_sidepanel.png"))

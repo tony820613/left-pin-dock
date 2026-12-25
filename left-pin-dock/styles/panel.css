@@ -229,20 +229,20 @@
   border-color: var(--accent-ring);
 }
 
-/* Active Tab Quick Navigation & Locate Bar */
+/* Active Tab Quick Navigation & Locate Bar (positioned between split zones) */
 .lpd-active-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  padding: 5px 10px;
-  background: var(--bg-subtle);
+  padding: 6px 10px 7px;
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .lpd-active-current {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   appearance: none;
   border: none;
@@ -283,10 +283,10 @@
   font-size: 10px;
   font-weight: 600;
   color: var(--text-secondary);
-  background: var(--bg-surface);
+  background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -294,19 +294,20 @@
 .lpd-active-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  width: 100%;
   flex-shrink: 0;
 }
 
 .lpd-nav-step-btn {
   appearance: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 18px;
   font-weight: 700;
   font-family: inherit;
   display: inline-flex;
@@ -314,6 +315,7 @@
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  flex-shrink: 0;
   transition: all 120ms ease;
 }
 
@@ -325,20 +327,22 @@
 
 .lpd-nav-scope-btn {
   appearance: none;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 6px;
+  height: 44px;
+  min-width: 56px;
+  padding: 0 11px;
+  border-radius: 10px;
   border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
   font-family: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 120ms ease;
 }
 
@@ -356,21 +360,28 @@
 
 .lpd-locate-btn {
   appearance: none;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
   border: 1px solid var(--accent-ring);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 650;
   font-family: inherit;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   transition: all 140ms ease;
+}
+
+.lpd-locate-btn svg {
+  flex-shrink: 0;
 }
 
 .lpd-locate-btn:hover {
