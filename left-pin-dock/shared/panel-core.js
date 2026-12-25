@@ -14,11 +14,12 @@ import {
 
 const SVG_ICONS = {
   logo: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="3" y1="12" x2="9" y2="12"/></svg>`,
+  locate: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`,
   search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
   plus: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   swap: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>`,
   drawer: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
-  settings: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  settings: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
   close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
 };
 
@@ -27,6 +28,9 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
 
   let state = {
     windowId: null,
+    activeTabId: null,
+    activeTabUrl: '',
+    scrollState: null,
     leftSidebarVisible: true,
     settings: mergeSettings({}),
     pinnedTabs: [],
@@ -45,10 +49,15 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     focusedGroupKey: null,
     sidePanelSide: 'left',
     dragPayload: null,
-    modal: null // { type: 'editGroup' | 'editTab' | 'createGroup', ... }
+    modal: null, // { type: 'editGroup' | 'editTab' | 'createGroup', ... }
+    hasInitialData: false,
+    restoredSessionScroll: false,
+    lastActiveKey: null,
+    pendingLocate: null
   };
 
   let saveSettingsTimer = null;
+  let saveScrollTimer = null;
   let hoverTimer = null;
   let isDraggingSplitter = false;
 
@@ -61,6 +70,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <span class="lpd-count-badge" data-role="total-badge">0</span>
         </div>
         <div class="lpd-header-actions">
+          <button type="button" class="lpd-icon-btn" data-action="locate-active" title="定位目前分頁">${SVG_ICONS.locate}</button>
           <button type="button" class="lpd-icon-btn" data-action="toggle-search" title="搜尋釘選分頁與群組">${SVG_ICONS.search}</button>
           <button type="button" class="lpd-icon-btn" data-action="open-create-group" title="新增或匯入左側釘選群組">${SVG_ICONS.plus}</button>
           <button type="button" class="lpd-icon-btn" data-action="swap-panes" title="上下互換摺疊區與展開區">${SVG_ICONS.swap}</button>
@@ -201,9 +211,108 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     return 'lpd-grid lpd-grid-cols-2';
   }
 
-  function renderTabIconHtml(tab, sizePx, accentHex, customIconOverride = '') {
+  function isTabActive(tab, source = 'chrome') {
+    if (tab?.active) return true;
+    if (source === 'docked' && state.activeTabUrl) {
+      const targetKey = normalizeUrlKey(state.activeTabUrl);
+      if (targetKey && normalizeUrlKey(tab?.url) === targetKey) return true;
+    }
+    if (state.activeTabId != null && tab?.id === state.activeTabId) return true;
+    return false;
+  }
+
+  function persistScrollPositions(immediate = false, overrides = null) {
+    if (!bridge.saveScrollState) return;
+    const payload = {
+      windowId: state.windowId ?? options.windowId ?? null,
+      topScrollTop: Math.round(
+        overrides?.topScrollTop != null ? overrides.topScrollTop : (el.topScroll.scrollTop || 0)
+      ),
+      bottomScrollTop: Math.round(
+        overrides?.bottomScrollTop != null ? overrides.bottomScrollTop : (el.bottomScroll.scrollTop || 0)
+      )
+    };
+    if (saveScrollTimer) clearTimeout(saveScrollTimer);
+    if (immediate) {
+      bridge.saveScrollState(payload).catch(() => {});
+    } else {
+      saveScrollTimer = setTimeout(() => {
+        bridge.saveScrollState(payload).catch(() => {});
+      }, 150);
+    }
+  }
+
+  function scrollItemIntoPane(paneEl, itemEl, { behavior = 'auto', forceCenter = false } = {}) {
+    if (!paneEl || !itemEl) return { moved: false, targetTop: null, alreadyVisible: false };
+    const paneRect = paneEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+    if (paneRect.height <= 0 || itemRect.height <= 0) {
+      return { moved: false, targetTop: null, alreadyVisible: false };
+    }
+
+    const padding = 8;
+    const isVisible =
+      itemRect.top >= paneRect.top + padding &&
+      itemRect.bottom <= paneRect.bottom - padding;
+    if (isVisible && !forceCenter) {
+      return { moved: false, targetTop: Math.round(paneEl.scrollTop || 0), alreadyVisible: true };
+    }
+
+    const maxScroll = Math.max(0, paneEl.scrollHeight - paneEl.clientHeight);
+    if (maxScroll <= 0) {
+      return { moved: false, targetTop: 0, alreadyVisible: true };
+    }
+
+    const delta = (itemRect.top - paneRect.top) - (paneRect.height * 0.35 - itemRect.height * 0.5);
+    const nextTop = clamp(Math.round(paneEl.scrollTop + delta), 0, maxScroll);
+    const effectiveBehavior = document.hidden ? 'auto' : behavior;
+    if (typeof paneEl.scrollTo === 'function' && effectiveBehavior === 'smooth') {
+      paneEl.scrollTo({ top: nextTop, behavior: 'smooth' });
+    } else {
+      paneEl.scrollTop = nextTop;
+    }
+    return { moved: true, targetTop: nextTop, alreadyVisible: false };
+  }
+
+  function locateActiveTabInPanes({ behavior = 'auto', forceCenter = false, persist = false } = {}) {
+    let located = false;
+    let needsMoreAlign = false;
+    const targetOverrides = {};
+
+    for (const [key, paneEl] of [
+      ['topScrollTop', el.topScroll],
+      ['bottomScrollTop', el.bottomScroll]
+    ]) {
+      const target =
+        paneEl.querySelector('.lpd-compact-tab.is-active, .lpd-expanded-tab.is-active') ||
+        paneEl.querySelector('.lpd-collapsed-group.has-active, .lpd-expanded-group.has-active');
+      if (target) {
+        const res = scrollItemIntoPane(paneEl, target, { behavior, forceCenter });
+        if (res.moved || res.alreadyVisible) {
+          located = true;
+          if (res.targetTop != null) targetOverrides[key] = res.targetTop;
+          if (res.moved && !document.hidden && behavior === 'smooth') {
+            needsMoreAlign = true;
+          }
+        }
+      }
+    }
+
+    if (persist && (targetOverrides.topScrollTop != null || targetOverrides.bottomScrollTop != null)) {
+      persistScrollPositions(true, targetOverrides);
+    }
+    return { located, needsMoreAlign };
+  }
+
+  function getCurrentActiveKey() {
+    const activeUrlKey = normalizeUrlKey(state.activeTabUrl);
+    return `${state.activeTabId ?? ''}|${activeUrlKey}|${state.settings.collapsedPosition}|${state.settings.zoneMode}`;
+  }
+
+  function renderTabIconHtml(tab, sizePx, accentHex, customIconOverride = '', activeOverride = false) {
     const meta = getTabMetaEntry(tab);
     const emoji = customIconOverride || tab.customIcon || meta.customIcon || '';
+    const isActive = activeOverride || Boolean(tab.active);
     const styleClass =
       state.settings.iconStyle === 'ring'
         ? 'style-ring'
@@ -220,7 +329,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
             ? `<span class="lpd-tab-emoji" style="width:${sizePx}px;height:${sizePx}px;font-size:${Math.max(12, Math.round(sizePx * 0.9))}px;">${escapeHtml(emoji)}</span>`
             : `<img class="lpd-tab-favicon" src="${escapeHtml(imgUrl)}" data-fallback="${escapeHtml(fallbackUrl)}" alt="" style="width:${sizePx}px;height:${sizePx}px;" />`
         }
-        ${tab.active ? `<span class="lpd-active-dot" title="目前作用中"></span>` : ''}
+        ${isActive ? `<span class="lpd-active-dot" title="目前作用中"></span>` : ''}
       </span>
     `;
   }
@@ -240,9 +349,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     const iconOnlyClass = isIconOnly && s.collapsedShowIcon ? 'icon-only' : '';
     const tabSource = group ? group.source : 'chrome';
     const groupIdAttr = group ? String(group.id) : '';
+    const active = isTabActive(tab, tabSource);
 
     return `
-      <div class="lpd-compact-tab ${iconPosClass} ${lineClass} ${ellipsisClass} ${iconOnlyClass} ${tab.active ? 'is-active' : ''}"
+      <div class="lpd-compact-tab ${iconPosClass} ${lineClass} ${ellipsisClass} ${iconOnlyClass} ${active ? 'is-active' : ''}"
            draggable="true"
            data-drag-kind="tab"
            data-tab-source="${tabSource}"
@@ -251,7 +361,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
            data-tab-url="${escapeHtml(tab.url || '')}"
            data-action="activate-tab"
            title="${escapeHtml(fullTitle)}">
-        ${s.collapsedShowIcon ? renderTabIconHtml(tab, s.collapsedIconSize, accentHex) : ''}
+        ${s.collapsedShowIcon ? renderTabIconHtml(tab, s.collapsedIconSize, accentHex, '', active) : ''}
         ${!isIconOnly ? `<span class="lpd-compact-tab-title">${escapeHtml(displayTitle)}</span>` : ''}
         <div class="lpd-compact-tab-hover-tools">
           ${!group ? `<button type="button" class="lpd-mini-action" data-action="move-tab-zone" data-target-zone="expanded" title="移至展開預覽區">↗</button>` : ''}
@@ -274,6 +384,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     const hasThumb = Boolean(preview?.thumbnail) && s.previewThumbnailMode !== 'none';
     const tabSource = group ? group.source : 'chrome';
     const groupIdAttr = group ? String(group.id) : '';
+    const active = isTabActive(tab, tabSource);
 
     const statusChips = [];
     if (s.previewShowStatusBadges) {
@@ -285,7 +396,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     }
 
     return `
-      <article class="lpd-expanded-tab ${tab.active ? 'is-active' : ''}"
+      <article class="lpd-expanded-tab ${active ? 'is-active' : ''}"
                draggable="true"
                data-drag-kind="tab"
                data-tab-source="${tabSource}"
@@ -297,10 +408,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         <div class="lpd-expanded-tab-body">
           <div class="lpd-expanded-tab-main">
             <div class="lpd-expanded-tab-row1">
-              ${s.expandedShowIcon ? renderTabIconHtml(tab, s.expandedIconSize, accentHex) : ''}
+              ${s.expandedShowIcon ? renderTabIconHtml(tab, s.expandedIconSize, accentHex, '', active) : ''}
               <div class="lpd-expanded-tab-title ${titleLineClass}" title="${escapeHtml(fullTitle)}">${escapeHtml(displayTitle)}</div>
               <div class="lpd-expanded-actions">
-                ${tabSource === 'chrome' && !tab.active ? '' : (tabSource === 'chrome' ? `<button type="button" class="lpd-mini-action" data-action="capture-preview" title="更新內容預覽">↻</button>` : '')}
+                ${tabSource === 'chrome' && !active ? '' : (tabSource === 'chrome' ? `<button type="button" class="lpd-mini-action" data-action="capture-preview" title="更新內容預覽">↻</button>` : '')}
                 ${!group ? `<button type="button" class="lpd-mini-action" data-action="move-tab-zone" data-target-zone="collapsed" title="縮小至摺疊區">↙</button>` : ''}
                 <button type="button" class="lpd-mini-action" data-action="edit-tab-meta" title="自訂圖標與名稱">✎</button>
                 <button type="button" class="lpd-mini-action is-danger" data-action="close-tab" title="關閉或移除">×</button>
@@ -372,12 +483,13 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       const groupHtmls = partition.collapsedGroups.map((grp) => {
         const c = getGroupColorInfo(grp.color);
         const groupDisplayName = truncateByChars(grp.title, Math.max(8, s.collapsedMaxChars + 8), s.collapsedUnlimited, s.collapsedShowEllipsis);
+        const hasActive = grp.tabs.some((t) => isTabActive(t, grp.source));
         const tabsHtml = s.collapsedShowGroupTabs
           ? `<div class="${getGridClass(s.collapsedColumns)}">${grp.tabs.map((t) => renderCompactTabHtml(t, grp, c.hex)).join('')}</div>`
           : '';
 
         return `
-          <div class="lpd-collapsed-group ${s.collapsedShowEllipsis ? 'with-ellipsis' : ''}"
+          <div class="lpd-collapsed-group ${s.collapsedShowEllipsis ? 'with-ellipsis' : ''} ${hasActive ? 'has-active' : ''}"
                style="--group-color:${c.hex};--group-bg:${c.lightBg};"
                draggable="true"
                data-drag-kind="group"
@@ -458,8 +570,9 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     if (partition.expandedGroups.length > 0) {
       const groupHtmls = partition.expandedGroups.map((grp) => {
         const c = getGroupColorInfo(grp.color);
+        const hasActive = grp.tabs.some((t) => isTabActive(t, grp.source));
         return `
-          <div class="lpd-expanded-group"
+          <div class="lpd-expanded-group ${hasActive ? 'has-active' : ''}"
                style="--group-color:${c.hex};--group-bg:${c.lightBg};"
                draggable="true"
                data-drag-kind="group"
@@ -513,6 +626,16 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
 
   function renderWorkspace() {
     const s = state.settings;
+    const prevTopScroll = el.topScroll.scrollTop;
+    const prevBottomScroll = el.bottomScroll.scrollTop;
+
+    // Update layout tip banner visibility BEFORE measuring pane heights or locating active tabs
+    const showTip =
+      mode === 'sidepanel' &&
+      !s.layoutTipDismissed &&
+      ui.sidePanelSide !== 'left';
+    el.layoutTip.hidden = !showTip;
+
     const partition = partitionLeftItems({
       pinnedTabs: state.pinnedTabs,
       chromeGroups: state.chromeGroups,
@@ -552,6 +675,54 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       el.bottomScroll.dataset.zoneRole = 'collapsed';
     }
 
+    // Preserve scroll position synchronously across DOM updates (never reset to top!)
+    if (ui.hasInitialData && !ui.restoredSessionScroll && state.scrollState) {
+      el.topScroll.scrollTop = state.scrollState.topScrollTop || 0;
+      el.bottomScroll.scrollTop = state.scrollState.bottomScrollTop || 0;
+      ui.restoredSessionScroll = true;
+    } else {
+      el.topScroll.scrollTop = prevTopScroll;
+      el.bottomScroll.scrollTop = prevBottomScroll;
+    }
+
+    // Auto-locate active tab when first loaded or when active tab changes
+    if (ui.hasInitialData && !ui.searchQuery) {
+      const nextActiveKey = getCurrentActiveKey();
+      const activeChanged = nextActiveKey !== ui.lastActiveKey;
+      const resumePending =
+        Boolean(ui.pendingLocate) &&
+        ui.pendingLocate.activeKey === nextActiveKey &&
+        Date.now() < ui.pendingLocate.expiresAt;
+
+      if (s.autoScrollToActiveTab && (activeChanged || resumePending)) {
+        const hadPrev = ui.lastActiveKey !== null;
+        ui.lastActiveKey = nextActiveKey;
+        const alignBehavior = activeChanged && hadPrev && !document.hidden ? 'smooth' : 'auto';
+        const res = locateActiveTabInPanes({
+          behavior: alignBehavior,
+          forceCenter: false,
+          persist: true
+        });
+        if (!res.located) {
+          requestAnimationFrame(() => {
+            const retry = locateActiveTabInPanes({
+              behavior: 'auto',
+              forceCenter: false,
+              persist: true
+            });
+            if (!retry.needsMoreAlign) ui.pendingLocate = null;
+          });
+        } else if (res.needsMoreAlign) {
+          ui.pendingLocate = { activeKey: nextActiveKey, expiresAt: Date.now() + 750 };
+        } else {
+          ui.pendingLocate = null;
+        }
+      } else if (activeChanged) {
+        ui.lastActiveKey = nextActiveKey;
+        ui.pendingLocate = null;
+      }
+    }
+
     // Attach fallback handlers for images without inline onerror
     el.workspace.querySelectorAll('img.lpd-tab-favicon').forEach((img) => {
       img.addEventListener('error', () => {
@@ -560,13 +731,6 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         }
       }, { once: true });
     });
-
-    // Side panel left layout banner visibility
-    const showTip =
-      mode === 'sidepanel' &&
-      !s.layoutTipDismissed &&
-      ui.sidePanelSide !== 'left';
-    el.layoutTip.hidden = !showTip;
   }
 
   function renderSettingsBody() {
@@ -584,6 +748,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         <div class="lpd-setting-row">
           <span>顯示左側欄時，保持上方釘選群組收合</span>
           <label class="lpd-switch"><input type="checkbox" data-check-key="keepTopGroupsCollapsedWhenSidebarOpen" ${s.keepTopGroupsCollapsedWhenSidebarOpen ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
+        <div class="lpd-setting-row">
+          <span>切換分頁／開啟面板時自動定位目前分頁</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="autoScrollToActiveTab" ${s.autoScrollToActiveTab ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
         <div class="lpd-setting-row">
           <span>分群顯示模式</span>
@@ -1110,6 +1278,18 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       const action = actionEl.dataset.action;
       hideHoverPopover();
 
+      if (action === 'locate-active') {
+        const res = locateActiveTabInPanes({
+          behavior: 'smooth',
+          forceCenter: true,
+          persist: true
+        });
+        ui.pendingLocate = res.needsMoreAlign
+          ? { activeKey: getCurrentActiveKey(), expiresAt: Date.now() + 750 }
+          : null;
+        return;
+      }
+
       if (action === 'toggle-search') {
         ui.searchOpen = !ui.searchOpen;
         el.searchWrap.hidden = !ui.searchOpen;
@@ -1460,6 +1640,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       }
 
       if (action === 'activate-tab') {
+        persistScrollPositions(true);
         if (actionEl.dataset.tabSource === 'docked') {
           await bridge.openDockedTab(actionEl.dataset.tabUrl);
         } else {
@@ -1518,6 +1699,16 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     await refreshState();
   });
 
+  // Persist user scroll positions across renders and page navigations
+  for (const paneEl of [el.topScroll, el.bottomScroll]) {
+    paneEl.addEventListener('scroll', () => persistScrollPositions(false), { passive: true });
+    for (const evName of ['wheel', 'pointerdown', 'touchstart']) {
+      paneEl.addEventListener(evName, () => {
+        ui.pendingLocate = null;
+      }, { passive: true });
+    }
+  }
+
   // Settings drawer live inputs (do NOT rebuild settings DOM during range drag!)
   el.settingsBody.addEventListener('input', (e) => {
     const target = e.target;
@@ -1570,6 +1761,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         ...snap,
         settings: mergeSettings(snap.settings)
       };
+      ui.hasInitialData = true;
       if (mode === 'sidepanel' && bridge.getSidePanelLayout) {
         const layout = await bridge.getSidePanelLayout().catch(() => null);
         if (layout?.side) ui.sidePanelSide = layout.side;
@@ -1588,9 +1780,11 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
 
   return {
     refresh: refreshState,
+    locateActive: (opts) => locateActiveTabInPanes(opts).located,
     destroy: () => {
       unsubscribe();
       if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
+      if (saveScrollTimer) clearTimeout(saveScrollTimer);
       if (hoverTimer) clearTimeout(hoverTimer);
     },
     getState: () => state

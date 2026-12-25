@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS = {
 
   includeAllTabGroups: true, // show Chrome native tabGroups + pinned tabs alongside docked groups
   keepTopGroupsCollapsedWhenSidebarOpen: true, // keep top Chrome pinned groups collapsed while left sidebar is visible
+  autoScrollToActiveTab: true, // keep sidebar scroll anchored/located to current active tab
 
   // Two-row / two-column layout ("兩行顯示")
   collapsedColumns: 2, // 1 | 2 | 3 | 'auto'

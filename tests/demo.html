@@ -307,23 +307,31 @@
       `;
     }
 
+    mockStore.scrollState = mockStore.scrollState || { topScrollTop: 0, bottomScrollTop: 0 };
+
     const mockBridge = {
       isExtensionContext: false,
-      getState: async () => ({
-        windowId: 1,
-        leftSidebarVisible: true,
-        settings: mockStore.settings,
-        pinnedTabs: mockStore.tabs.filter((t) => t.pinned),
-        chromeGroups: mockStore.groups.map((g) => ({
-          ...g,
-          tabs: mockStore.tabs.filter((t) => t.groupId === g.id)
-        })),
-        ungroupedTabs: mockStore.tabs.filter((t) => !t.pinned && t.groupId === -1),
-        dockedGroups: mockStore.dockedGroups,
-        pinnedGroupMeta: mockStore.pinnedGroupMeta,
-        tabMeta: mockStore.tabMeta,
-        previews: mockStore.previews
-      }),
+      getState: async () => {
+        const activeTab = mockStore.tabs.find((t) => t.active) || null;
+        return {
+          windowId: 1,
+          leftSidebarVisible: true,
+          settings: mockStore.settings,
+          activeTabId: activeTab ? activeTab.id : null,
+          activeTabUrl: activeTab ? activeTab.url : '',
+          scrollState: mockStore.scrollState,
+          pinnedTabs: mockStore.tabs.filter((t) => t.pinned),
+          chromeGroups: mockStore.groups.map((g) => ({
+            ...g,
+            tabs: mockStore.tabs.filter((t) => t.groupId === g.id)
+          })),
+          ungroupedTabs: mockStore.tabs.filter((t) => !t.pinned && t.groupId === -1),
+          dockedGroups: mockStore.dockedGroups,
+          pinnedGroupMeta: mockStore.pinnedGroupMeta,
+          tabMeta: mockStore.tabMeta,
+          previews: mockStore.previews
+        };
+      },
       saveSettings: async (patch) => {
         mockStore.settings = mergeSettings({ ...mockStore.settings, ...patch });
         emit();
@@ -461,6 +469,13 @@
         emit();
       },
       captureTabPreview: async () => {},
+      saveScrollState: async (payload = {}) => {
+        mockStore.scrollState = {
+          topScrollTop: Math.max(0, Number(payload.topScrollTop) || 0),
+          bottomScrollTop: Math.max(0, Number(payload.bottomScrollTop) || 0)
+        };
+        return mockStore.scrollState;
+      },
       openChromeAppearance: async () => {},
       openOptionsPage: null,
       getSidePanelLayout: async () => ({ side: 'left' }),
@@ -471,6 +486,7 @@
       }
     };
 
+    window.__lpdSim = { mockStore, emit };
     renderTopBarAndWebpage();
     mountLeftPinPanel(document.getElementById('sim-left-mount'), mockBridge, { mode: 'demo' });
   </script>

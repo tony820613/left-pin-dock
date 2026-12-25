@@ -55,6 +55,7 @@ export function createChromeBridge(customMock = null) {
     openChromeAppearance: () => send({ type: 'OPEN_CHROME_APPEARANCE' }),
     openOptionsPage: () => send({ type: 'OPEN_OPTIONS_PAGE' }),
     getSidePanelLayout: () => send({ type: 'GET_SIDE_PANEL_LAYOUT' }),
+    saveScrollState: (payload) => send({ type: 'SAVE_SCROLL_STATE', ...payload }),
     resolveFaviconUrl: (pageUrl, rawFavIconUrl, title, accentHex) => {
       if (pageUrl && chrome?.runtime?.getURL) {
         try {

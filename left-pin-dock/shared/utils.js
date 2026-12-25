@@ -38,6 +38,7 @@ export function mergeSettings(raw) {
   if (!['auto', 'light', 'dark'].includes(next.theme)) next.theme = 'auto';
   next.collapsedUnlimited = Boolean(next.collapsedUnlimited);
   next.collapsedShowEllipsis = Boolean(next.collapsedShowEllipsis);
+  next.autoScrollToActiveTab = Boolean(next.autoScrollToActiveTab);
   return next;
 }
 

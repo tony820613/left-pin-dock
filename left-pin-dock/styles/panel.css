@@ -167,7 +167,7 @@
 .lpd-header-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -176,8 +176,8 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
@@ -555,6 +555,11 @@
   border-color: var(--border-strong);
 }
 
+.lpd-collapsed-group.has-active,
+.lpd-expanded-group.has-active {
+  box-shadow: 0 0 0 1px var(--accent-ring), var(--shadow-sm);
+}
+
 .lpd-group-bar {
   display: flex;
   align-items: center;
@@ -707,6 +712,12 @@
 .lpd-compact-tab.is-active {
   background: var(--accent-soft);
   border-color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.lpd-compact-tab.is-active .lpd-compact-tab-title {
+  font-weight: 650;
+  color: var(--accent);
 }
 
 .lpd-compact-tab-title {

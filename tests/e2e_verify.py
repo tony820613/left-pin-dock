@@ -117,6 +117,113 @@ def verify_demo_ui(port: int):
         assert top_after == top_before - 1, f"Expected top group pill count to decrease: {top_before} -> {top_after}"
         assert "常駐左側" in page.locator('[data-zone-role="expanded"]').inner_text()
 
+        # 8. Scroll preservation & auto-locate active tab in demo simulator
+        page.evaluate("""() => {
+            const { mockStore, emit } = window.__lpdSim;
+            mockStore.groups.push({ id: 999, title: 'ScrollDemoGroup', color: 'cyan', collapsed: true });
+            mockStore.pinnedGroupMeta['cg_999'] = { leftZone: 'expanded' };
+            for (let i = 1; i <= 15; i++) {
+                mockStore.tabs.push({
+                    id: 9000 + i,
+                    groupId: 999,
+                    pinned: false,
+                    active: false,
+                    title: `Scroll Demo Tab ${i}`,
+                    url: `https://example.com/scroll-demo/${i}`
+                });
+            }
+            emit();
+        }""")
+        page.wait_for_timeout(150)
+
+        preserved = page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            pane.scrollTop = 140;
+            return pane.scrollTop;
+        }""")
+        assert preserved >= 100, f"Expected expanded pane to be scrollable, got scrollTop={preserved}"
+
+        page.evaluate("() => window.__lpdSim.emit()")
+        page.wait_for_timeout(150)
+        after_rerender_scroll = page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            return pane ? pane.scrollTop : -1;
+        }""")
+        assert abs(after_rerender_scroll - preserved) <= 2, (
+            f"Expected scrollTop to survive DOM re-render without resetting: {preserved} -> {after_rerender_scroll}"
+        )
+
+        # Switch active tab to last tab (9015) off-screen at the bottom -> pane auto-scrolls to keep it visible
+        page.evaluate("""() => {
+            const { mockStore, emit } = window.__lpdSim;
+            for (const t of mockStore.tabs) {
+                t.active = (t.id === 9015);
+            }
+            emit();
+        }""")
+        page.wait_for_function("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active[data-tab-id="9015"]') : null;
+            if (!pane || !activeEl) return false;
+            const pRect = pane.getBoundingClientRect();
+            const aRect = activeEl.getBoundingClientRect();
+            return pane.scrollTop > 0 && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4;
+        }""", timeout=3000)
+
+        auto_located = page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active') : null;
+            const activeGroup = activeEl ? activeEl.closest('.lpd-expanded-group.has-active') : null;
+            const pRect = pane ? pane.getBoundingClientRect() : null;
+            const aRect = activeEl ? activeEl.getBoundingClientRect() : null;
+            return {
+                scrollTop: pane ? pane.scrollTop : -1,
+                hasActiveEl: Boolean(activeEl),
+                hasActiveGroup: Boolean(activeGroup),
+                tabId: activeEl?.getAttribute('data-tab-id'),
+                windowScrollY: window.scrollY,
+                inView: Boolean(pRect && aRect && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4)
+            };
+        }""")
+        assert auto_located["hasActiveEl"] and auto_located["tabId"] == "9015", f"Expected tab 9015 active: {auto_located}"
+        assert auto_located["hasActiveGroup"], f"Expected parent group highlighted with .has-active: {auto_located}"
+        assert auto_located["scrollTop"] > 0 and auto_located["inView"], f"Expected auto-scroll to keep tab 9015 in view: {auto_located}"
+        assert auto_located["windowScrollY"] == 0, f"Expected host viewport not to scroll: {auto_located}"
+
+        # Scroll back to top, then click header locate-active button -> snaps back to active tab
+        page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            pane.scrollTop = 0;
+        }""")
+        page.wait_for_timeout(80)
+        page.locator('[data-action="locate-active"]').click()
+        page.wait_for_function("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active[data-tab-id="9015"]') : null;
+            if (!pane || !activeEl) return false;
+            const pRect = pane.getBoundingClientRect();
+            const aRect = activeEl.getBoundingClientRect();
+            return pane.scrollTop > 0 && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4;
+        }""", timeout=3000)
+        relocated = page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active') : null;
+            const pRect = pane.getBoundingClientRect();
+            const aRect = activeEl.getBoundingClientRect();
+            return {
+                scrollTop: pane.scrollTop,
+                inView: aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4
+            };
+        }""")
+        assert relocated["scrollTop"] > 0 and relocated["inView"], f"Expected locate-active button to jump to active tab: {relocated}"
+
         assert not errors, f"Console/page errors detected: {errors}"
         browser.close()
     print("   -> demo.html E2E passed with 0 errors!")
@@ -139,8 +246,16 @@ def verify_real_extension(port: int):
             ]
         )
 
-        # Wait for MV3 service worker
-        sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker", timeout=10000)
+        # Wait for MV3 service worker (race-safe polling + wait_for_event)
+        sw = context.service_workers[0] if context.service_workers else None
+        if not sw:
+            try:
+                sw = context.wait_for_event("serviceworker", timeout=15000)
+            except Exception:
+                if context.service_workers:
+                    sw = context.service_workers[0]
+                else:
+                    raise
         ext_id = sw.url.split("/")[2]
         print(f"   -> Loaded extension ID: {ext_id}")
 
@@ -189,7 +304,129 @@ def verify_real_extension(port: int):
 
         sp_page.wait_for_timeout(200)
         assert "PinnedTopTest" in sp_page.locator('[data-zone-role="expanded"]').inner_text()
+
+        # Verify active tab auto-scroll + session scroll persistence across sidepanel reload in real Chromium
+        real_scroll_target = sp_page.evaluate("""async () => {
+            const groups = await chrome.tabGroups.query({ title: 'PinnedTopTest' });
+            const group = groups[0];
+            if (!group) throw new Error('PinnedTopTest group not found');
+            const createdIds = [];
+            for (let i = 1; i <= 12; i++) {
+                const t = await chrome.tabs.create({
+                    windowId: group.windowId,
+                    url: `data:text/html,<title>RealScroll-${i}</title>`,
+                    active: false
+                });
+                createdIds.push(t.id);
+            }
+            await chrome.tabs.group({ groupId: group.id, tabIds: createdIds });
+            const lastTabId = createdIds[createdIds.length - 1];
+            await chrome.tabs.update(lastTabId, { active: true });
+            return { groupId: group.id, lastTabId };
+        }""")
+        last_tab_id = str(real_scroll_target["lastTabId"])
+        try:
+            sp_page.wait_for_function("""(targetId) => {
+                const z = document.querySelector('[data-zone-role="expanded"]');
+                const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+                const activeEl = pane ? pane.querySelector(`.lpd-expanded-tab.is-active[data-tab-id="${targetId}"]`) : null;
+                if (!pane || !activeEl) return false;
+                const pRect = pane.getBoundingClientRect();
+                const aRect = activeEl.getBoundingClientRect();
+                return pane.scrollTop > 0 && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4;
+            }""", arg=last_tab_id, timeout=5000)
+        except Exception as exc:
+            diag = sp_page.evaluate("""async (targetId) => {
+                const z = document.querySelector('[data-zone-role="expanded"]');
+                const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+                const anyActive = document.querySelector('.is-active');
+                const targetEl = document.querySelector(`[data-tab-id="${targetId}"]`);
+                const stateResp = await new Promise((resolve) => chrome.runtime.sendMessage({ type: 'GET_STATE' }, resolve));
+                return {
+                    hidden: document.hidden,
+                    zRole: z?.getAttribute('data-zone-role'),
+                    paneScrollTop: pane?.scrollTop,
+                    paneScrollHeight: pane?.scrollHeight,
+                    paneClientHeight: pane?.clientHeight,
+                    activeTabIds: Array.from(document.querySelectorAll('.is-active')).map((n) => n.getAttribute('data-tab-id')),
+                    targetExists: Boolean(targetEl),
+                    targetClass: targetEl?.className,
+                    stateActiveTabId: stateResp?.data?.activeTabId ?? stateResp?.activeTabId,
+                    stateTabCount: (stateResp?.data?.chromeGroups || stateResp?.chromeGroups || []).flatMap((g) => g.tabs || []).length
+                };
+            }""", last_tab_id)
+            raise AssertionError(f"Timeout waiting for real_sidepanel auto-scroll to {last_tab_id}: {diag}") from exc
+
+        real_located = sp_page.evaluate("""async ({ groupId, lastTabId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active') : null;
+            const activeGroup = activeEl ? activeEl.closest('.lpd-expanded-group.has-active') : null;
+            const pRect = pane ? pane.getBoundingClientRect() : null;
+            const aRect = activeEl ? activeEl.getBoundingClientRect() : null;
+            return {
+                groupCollapsed: grp.collapsed,
+                scrollTop: pane ? pane.scrollTop : -1,
+                activeTabId: activeEl ? activeEl.getAttribute('data-tab-id') : null,
+                hasActiveGroup: Boolean(activeGroup),
+                inView: Boolean(pRect && aRect && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4)
+            };
+        }""", {"groupId": real_scroll_target["groupId"], "lastTabId": last_tab_id})
+        assert real_located["groupCollapsed"] is True, f"Expected top group still collapsed with 12+ tabs: {real_located}"
+        assert real_located["activeTabId"] == last_tab_id, f"Expected active tab {last_tab_id}: {real_located}"
+        assert real_located["hasActiveGroup"] is True, f"Expected active group highlight in real sidepanel: {real_located}"
+        assert real_located["scrollTop"] > 0 and real_located["inView"], f"Expected real sidepanel to auto-scroll to tab {last_tab_id}: {real_located}"
+
+        sp_page.wait_for_timeout(300)
         sp_page.screenshot(path=str(SCRATCH_DIR / "real_sidepanel.png"))
+
+        # Reload Side Panel and confirm position stays on active tab immediately
+        sp_page.reload(wait_until="networkidle")
+        try:
+            sp_page.wait_for_function("""(targetId) => {
+                const z = document.querySelector('[data-zone-role="expanded"]');
+                const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+                const activeEl = pane ? pane.querySelector(`.lpd-expanded-tab.is-active[data-tab-id="${targetId}"]`) : null;
+                if (!pane || !activeEl) return false;
+                const pRect = pane.getBoundingClientRect();
+                const aRect = activeEl.getBoundingClientRect();
+                return pane.scrollTop > 0 && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4;
+            }""", arg=last_tab_id, timeout=5000)
+        except Exception as exc:
+            diag = sp_page.evaluate("""async (targetId) => {
+                const z = document.querySelector('[data-zone-role="expanded"]');
+                const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+                const targetEl = document.querySelector(`[data-tab-id="${targetId}"]`);
+                const stateResp = await new Promise((resolve) => chrome.runtime.sendMessage({ type: 'GET_STATE' }, resolve));
+                return {
+                    hidden: document.hidden,
+                    paneScrollTop: pane?.scrollTop,
+                    paneScrollHeight: pane?.scrollHeight,
+                    paneClientHeight: pane?.clientHeight,
+                    pRect: pane?.getBoundingClientRect().toJSON(),
+                    aRect: targetEl?.getBoundingClientRect().toJSON(),
+                    activeTabIds: Array.from(document.querySelectorAll('.is-active')).map((n) => n.getAttribute('data-tab-id')),
+                    targetClass: targetEl?.className,
+                    stateActiveTabId: stateResp?.data?.activeTabId ?? stateResp?.activeTabId,
+                    scrollState: stateResp?.data?.scrollState ?? stateResp?.scrollState
+                };
+            }""", last_tab_id)
+            raise AssertionError(f"Timeout after sp_page.reload waiting for {last_tab_id}: {diag}") from exc
+        after_reload = sp_page.evaluate("""() => {
+            const z = document.querySelector('[data-zone-role="expanded"]');
+            const pane = z ? (z.closest('.lpd-pane-scroll') || z.querySelector('.lpd-pane-scroll') || z.parentElement?.querySelector('.lpd-pane-scroll')) : null;
+            const activeEl = pane ? pane.querySelector('.lpd-expanded-tab.is-active') : null;
+            const pRect = pane ? pane.getBoundingClientRect() : null;
+            const aRect = activeEl ? activeEl.getBoundingClientRect() : null;
+            return {
+                scrollTop: pane ? pane.scrollTop : -1,
+                activeTabId: activeEl ? activeEl.getAttribute('data-tab-id') : null,
+                inView: Boolean(pRect && aRect && aRect.top >= pRect.top - 4 && aRect.bottom <= pRect.bottom + 4)
+            };
+        }""")
+        assert after_reload["activeTabId"] == last_tab_id, f"Expected active tab {last_tab_id} after reload: {after_reload}"
+        assert after_reload["scrollTop"] > 0 and after_reload["inView"], f"Expected reload to stay positioned on active tab: {after_reload}"
 
         # Open Options page and enable In-Page Left Drawer
         opt_page = context.new_page()

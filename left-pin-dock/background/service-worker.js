@@ -64,6 +64,7 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
   const meta = { ...(store[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
   let metaDirty = false;
   let collapsedAny = false;
+  const skippedWindowIds = new Set();
   const now = Date.now();
 
   for (const g of groups) {
@@ -72,7 +73,10 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
     const isManaged = Boolean(meta[key]?.pinned) || Boolean(settings.includeAllTabGroups);
     if (!isManaged || g.collapsed) continue;
 
-    if (now - (lastCollapseAttempt.get(g.id) || 0) < 300) continue;
+    if (now - (lastCollapseAttempt.get(g.id) || 0) < 80) {
+      skippedWindowIds.add(g.windowId);
+      continue;
+    }
     lastCollapseAttempt.set(g.id, now);
 
     if (preserveLeftZones && !meta[key]?.leftZone) {
@@ -82,6 +86,10 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
 
     await chrome.tabGroups.update(g.id, { collapsed: true }).catch(() => {});
     collapsedAny = true;
+  }
+
+  for (const wid of skippedWindowIds) {
+    scheduleEnforceCollapse(wid, 110);
   }
 
   if (metaDirty) {
@@ -204,13 +212,46 @@ function schedulePreviewCapture(tabId, delayMs = 650) {
   }, delayMs);
 }
 
+const SCROLL_SESSION_KEY = 'lpd_scroll_state_by_win';
+const scrollStateFallback = new Map();
+
+async function getScrollState(windowId) {
+  const key = String(windowId ?? 'default');
+  try {
+    if (chrome.storage?.session) {
+      const res = await chrome.storage.session.get([SCROLL_SESSION_KEY]);
+      const map = res?.[SCROLL_SESSION_KEY];
+      if (map && map[key]) return map[key];
+    }
+  } catch {}
+  return scrollStateFallback.get(key) || { topScrollTop: 0, bottomScrollTop: 0 };
+}
+
+async function setScrollState(windowId, statePatch) {
+  const key = String(windowId ?? 'default');
+  const nextEntry = {
+    topScrollTop: Math.max(0, Number(statePatch?.topScrollTop) || 0),
+    bottomScrollTop: Math.max(0, Number(statePatch?.bottomScrollTop) || 0),
+    updatedAt: Date.now()
+  };
+  scrollStateFallback.set(key, nextEntry);
+  try {
+    if (chrome.storage?.session) {
+      const res = await chrome.storage.session.get([SCROLL_SESSION_KEY]);
+      const map = { ...(res?.[SCROLL_SESSION_KEY] || {}), [key]: nextEntry };
+      await chrome.storage.session.set({ [SCROLL_SESSION_KEY]: map });
+    }
+  } catch {}
+  return nextEntry;
+}
+
 async function getWindowSnapshot(windowId = null) {
   const targetWindowId =
     typeof windowId === 'number'
       ? windowId
       : (await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null))?.id;
 
-  const [tabs, groups, store] = await Promise.all([
+  const [tabs, groups, store, scrollState] = await Promise.all([
     targetWindowId != null ? chrome.tabs.query({ windowId: targetWindowId }) : chrome.tabs.query({ currentWindow: true }),
     targetWindowId != null
       ? chrome.tabGroups.query({ windowId: targetWindowId }).catch(() => [])
@@ -221,7 +262,8 @@ async function getWindowSnapshot(windowId = null) {
       STORAGE_KEYS.PINNED_GROUP_META,
       STORAGE_KEYS.TAB_META,
       STORAGE_KEYS.PREVIEWS
-    ])
+    ]),
+    getScrollState(targetWindowId)
   ]);
 
   const settings = mergeSettings(store[STORAGE_KEYS.SETTINGS]);
@@ -231,6 +273,7 @@ async function getWindowSnapshot(windowId = null) {
   const previews = store[STORAGE_KEYS.PREVIEWS] || {};
 
   const sortedTabs = [...tabs].sort((a, b) => a.index - b.index);
+  const activeTab = sortedTabs.find((t) => t.active) || null;
   const pinnedTabs = sortedTabs.filter((t) => t.pinned);
   const ungroupedTabs = sortedTabs.filter((t) => !t.pinned && t.groupId === -1);
 
@@ -249,6 +292,9 @@ async function getWindowSnapshot(windowId = null) {
 
   return {
     windowId: targetWindowId,
+    activeTabId: activeTab?.id ?? null,
+    activeTabUrl: activeTab?.url ?? '',
+    scrollState,
     leftSidebarVisible: isLeftSidebarVisible(targetWindowId, settings),
     settings,
     pinnedTabs,
@@ -520,10 +566,13 @@ async function handleMessage(msg, sender) {
 
     case 'ACTIVATE_TAB': {
       const tab = await chrome.tabs.get(msg.tabId);
+      if (tab.groupId != null && tab.groupId !== -1) {
+        lastCollapseAttempt.delete(tab.groupId);
+      }
       await chrome.tabs.update(tab.id, { active: true });
       if (tab.windowId) {
         await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-        scheduleEnforceCollapse(tab.windowId, 45);
+        scheduleEnforceCollapse(tab.windowId, 35);
       }
       return true;
     }
@@ -997,6 +1046,11 @@ async function handleMessage(msg, sender) {
         return chrome.sidePanel.getLayout().catch(() => null);
       }
       return null;
+    }
+
+    case 'SAVE_SCROLL_STATE': {
+      const wid = msg.windowId ?? windowId ?? null;
+      return setScrollState(wid, msg);
     }
 
     default:
