@@ -9,6 +9,7 @@ import {
   normalizeUrlKey,
   partitionLeftItems,
   prunePreviewCache,
+  resolveNextCycleTab,
   truncateByChars
 } from '../left-pin-dock/shared/utils.js';
 
@@ -38,6 +39,9 @@ test('mergeSettings clamps invalid numeric bounds and falls back invalid enums',
   assert.equal(s.collapsedShowEllipsis, false);
   assert.equal(s.autoScrollToActiveTab, true);
   assert.equal(mergeSettings({ autoScrollToActiveTab: false }).autoScrollToActiveTab, false);
+  assert.equal(s.cycleCollapsedGroupsShortcuts, true);
+  assert.equal(s.cyclePinnedOnly, false);
+  assert.equal(mergeSettings({ cycleCollapsedGroupsShortcuts: false, cyclePinnedOnly: true }).cyclePinnedOnly, true);
 });
 
 test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mode', () => {
@@ -150,4 +154,34 @@ test('normalizeUrlKey, formatDisplayUrl, prunePreviewCache, and fallback monogra
 
   const svg = createFallbackMonogramUrl('Notion 筆記', 'https://notion.so', '#2563EB');
   assert.ok(svg.startsWith('data:image/svg+xml'));
+});
+
+test('resolveNextCycleTab steps inside collapsed tab groups without skipping and supports pinnedOnly', () => {
+  const tabs = [
+    { id: 1, index: 0, pinned: true, groupId: -1, active: false },
+    { id: 2, index: 1, pinned: false, groupId: 10, active: true },
+    { id: 3, index: 2, pinned: false, groupId: 10, active: false },
+    { id: 4, index: 3, pinned: false, groupId: 20, active: false },
+    { id: 5, index: 4, pinned: false, groupId: -1, active: false }
+  ];
+
+  // Forward through collapsed groups without skipping
+  assert.equal(resolveNextCycleTab(tabs, 1, 1)?.id, 2);
+  assert.equal(resolveNextCycleTab(tabs, 2, 1)?.id, 3);
+  assert.equal(resolveNextCycleTab(tabs, 3, 1)?.id, 4);
+  assert.equal(resolveNextCycleTab(tabs, 4, 1)?.id, 5);
+  assert.equal(resolveNextCycleTab(tabs, 5, 1)?.id, 1);
+
+  // Backward wrap-around and backward inside collapsed groups
+  assert.equal(resolveNextCycleTab(tabs, 1, -1)?.id, 5);
+  assert.equal(resolveNextCycleTab(tabs, 4, -1)?.id, 3);
+  assert.equal(resolveNextCycleTab(tabs, 3, -1)?.id, 2);
+
+  // pinnedOnly skips regular ungrouped tab (id 5) while stepping inside groups
+  assert.equal(resolveNextCycleTab(tabs, 4, 1, { pinnedOnly: true })?.id, 1);
+  assert.equal(resolveNextCycleTab(tabs, 1, -1, { pinnedOnly: true })?.id, 4);
+  assert.equal(resolveNextCycleTab(tabs, 5, 1, { pinnedOnly: true })?.id, 1);
+  assert.equal(resolveNextCycleTab(tabs, 5, -1, { pinnedOnly: true })?.id, 4);
+
+  assert.equal(resolveNextCycleTab([], null, 1), null);
 });

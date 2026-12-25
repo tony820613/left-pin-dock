@@ -39,6 +39,8 @@ export function mergeSettings(raw) {
   next.collapsedUnlimited = Boolean(next.collapsedUnlimited);
   next.collapsedShowEllipsis = Boolean(next.collapsedShowEllipsis);
   next.autoScrollToActiveTab = Boolean(next.autoScrollToActiveTab);
+  next.cycleCollapsedGroupsShortcuts = Boolean(next.cycleCollapsedGroupsShortcuts);
+  next.cyclePinnedOnly = Boolean(next.cyclePinnedOnly);
   return next;
 }
 
@@ -277,6 +279,39 @@ export function partitionLeftItems({
     collapsedPinnedTabs,
     expandedPinnedTabs
   };
+}
+
+/**
+ * Resolve the next or previous tab for cycling without skipping collapsed tab groups.
+ */
+export function resolveNextCycleTab(tabs = [], activeTabId = null, direction = 1, { pinnedOnly = false } = {}) {
+  const sorted = [...(Array.isArray(tabs) ? tabs : [])].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
+  if (sorted.length === 0) return null;
+
+  const dir = direction < 0 ? -1 : 1;
+  let candidates = pinnedOnly
+    ? sorted.filter((t) => Boolean(t?.pinned) || (t?.groupId != null && t.groupId !== -1))
+    : sorted;
+  if (candidates.length === 0) candidates = sorted;
+
+  const activeTab = sorted.find((t) => t?.id === activeTabId) || sorted.find((t) => t?.active) || null;
+  if (!activeTab) return dir > 0 ? candidates[0] : candidates[candidates.length - 1];
+
+  const candidateIdx = candidates.findIndex((t) => t?.id === activeTab.id);
+  if (candidateIdx !== -1) {
+    if (candidates.length === 1) return candidates[0];
+    return candidates[(candidateIdx + dir + candidates.length) % candidates.length];
+  }
+
+  // Active tab was excluded by pinnedOnly filter: jump cleanly to adjacent candidate by strip index
+  const activeIdx = activeTab.index ?? 0;
+  if (dir > 0) {
+    return candidates.find((t) => (t?.index ?? 0) > activeIdx) || candidates[0];
+  }
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    if ((candidates[i]?.index ?? 0) < activeIdx) return candidates[i];
+  }
+  return candidates[candidates.length - 1];
 }
 
 /**

@@ -30,6 +30,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     windowId: null,
     activeTabId: null,
     activeTabUrl: '',
+    activeTabTitle: '',
+    activeTabFavIconUrl: '',
+    activeTabGroupId: -1,
+    activeTabPinned: false,
     scrollState: null,
     leftSidebarVisible: true,
     settings: mergeSettings({}),
@@ -53,12 +57,15 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     hasInitialData: false,
     restoredSessionScroll: false,
     lastActiveKey: null,
-    pendingLocate: null
+    pendingLocate: null,
+    commands: [],
+    locateNotice: ''
   };
 
   let saveSettingsTimer = null;
   let saveScrollTimer = null;
   let hoverTimer = null;
+  let locateNoticeTimer = null;
   let isDraggingSplitter = false;
 
   rootEl.innerHTML = `
@@ -70,14 +77,29 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <span class="lpd-count-badge" data-role="total-badge">0</span>
         </div>
         <div class="lpd-header-actions">
-          <button type="button" class="lpd-icon-btn" data-action="locate-active" title="定位目前分頁">${SVG_ICONS.locate}</button>
           <button type="button" class="lpd-icon-btn" data-action="toggle-search" title="搜尋釘選分頁與群組">${SVG_ICONS.search}</button>
           <button type="button" class="lpd-icon-btn" data-action="open-create-group" title="新增或匯入左側釘選群組">${SVG_ICONS.plus}</button>
           <button type="button" class="lpd-icon-btn" data-action="swap-panes" title="上下互換摺疊區與展開區">${SVG_ICONS.swap}</button>
           ${mode !== 'drawer' ? `<button type="button" class="lpd-icon-btn" data-action="toggle-drawer" title="切換網頁左側懸浮停駐欄">${SVG_ICONS.drawer}</button>` : ''}
-          <button type="button" class="lpd-icon-btn" data-action="toggle-settings" title="版面、字數與圖標設定">${SVG_ICONS.settings}</button>
+          <button type="button" class="lpd-icon-btn" data-action="toggle-settings" title="版面、字數、快捷鍵與圖標設定">${SVG_ICONS.settings}</button>
         </div>
       </header>
+
+      <div class="lpd-active-bar" data-role="active-bar">
+        <button type="button" class="lpd-active-current" data-action="locate-active-preview" title="點擊快速定位至目前分頁">
+          <span class="lpd-active-bar-dot" aria-hidden="true"></span>
+          <span class="lpd-active-bar-title" data-role="active-label">目前分頁</span>
+          <span class="lpd-active-bar-badge" data-role="active-badge" hidden></span>
+        </button>
+        <div class="lpd-active-controls">
+          <button type="button" class="lpd-nav-step-btn" data-action="prev-tab" title="上一分頁（不跳過已收合群組）">◀</button>
+          <button type="button" class="lpd-nav-step-btn" data-action="next-tab" title="下一分頁（不跳過已收合群組）">▶</button>
+          <button type="button" class="lpd-locate-btn" data-action="locate-active" title="快速定位至目前分頁">
+            ${SVG_ICONS.locate}
+            <span>定位目前分頁</span>
+          </button>
+        </div>
+      </div>
 
       <div class="lpd-search-wrap" data-role="search-wrap" hidden>
         <input type="search" class="lpd-search-input" data-role="search-input" placeholder="搜尋分頁名稱、群組或網址…" />
@@ -136,6 +158,12 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
   const el = {
     root: rootEl.querySelector('.lpd-root'),
     totalBadge: rootEl.querySelector('[data-role="total-badge"]'),
+    activeBar: rootEl.querySelector('[data-role="active-bar"]'),
+    activeLabel: rootEl.querySelector('[data-role="active-label"]'),
+    activeBadge: rootEl.querySelector('[data-role="active-badge"]'),
+    prevTabBtn: rootEl.querySelector('[data-action="prev-tab"]'),
+    nextTabBtn: rootEl.querySelector('[data-action="next-tab"]'),
+    locateBtn: rootEl.querySelector('[data-action="locate-active"]'),
     searchBtn: rootEl.querySelector('[data-action="toggle-search"]'),
     drawerBtn: rootEl.querySelector('[data-action="toggle-drawer"]'),
     settingsBtn: rootEl.querySelector('[data-action="toggle-settings"]'),
@@ -274,7 +302,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     return { moved: true, targetTop: nextTop, alreadyVisible: false };
   }
 
-  function locateActiveTabInPanes({ behavior = 'auto', forceCenter = false, persist = false } = {}) {
+  function locateActiveTabInPanes({ behavior = 'auto', forceCenter = false, persist = false, flash = false } = {}) {
     let located = false;
     let needsMoreAlign = false;
     const targetOverrides = {};
@@ -294,6 +322,12 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           if (res.moved && !document.hidden && behavior === 'smooth') {
             needsMoreAlign = true;
           }
+          if (flash) {
+            target.classList.remove('is-locate-flash');
+            void target.offsetWidth;
+            target.classList.add('is-locate-flash');
+            setTimeout(() => target.classList.remove('is-locate-flash'), 1200);
+          }
         }
       }
     }
@@ -302,6 +336,131 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       persistScrollPositions(true, targetOverrides);
     }
     return { located, needsMoreAlign };
+  }
+
+  function getCommandShortcut(cmdName, fallback = '') {
+    const found = (ui.commands || []).find((c) => c.name === cmdName);
+    return found?.shortcut || fallback;
+  }
+
+  function renderActiveBar() {
+    if (!el.activeBar) return;
+    let activeTitle = state.activeTabTitle || '';
+    let badgeText = ui.locateNotice || '';
+
+    const activePinned = state.pinnedTabs.find((t) => isTabActive(t, 'chrome'));
+    let matchedGroup = null;
+    let matchedTab = activePinned || null;
+
+    if (!matchedTab) {
+      for (const cg of state.chromeGroups) {
+        const t = (cg.tabs || []).find((item) => isTabActive(item, 'chrome'));
+        if (t) {
+          matchedTab = t;
+          matchedGroup = { ...cg, source: 'chrome' };
+          break;
+        }
+      }
+    }
+    if (!matchedTab) {
+      for (const dg of state.dockedGroups) {
+        const t = (dg.tabs || []).find((item) => isTabActive(item, 'docked'));
+        if (t) {
+          matchedTab = t;
+          matchedGroup = { ...dg, source: 'docked' };
+          break;
+        }
+      }
+    }
+    if (!matchedTab) {
+      matchedTab = (state.ungroupedTabs || []).find((t) => isTabActive(t, 'chrome')) || null;
+    }
+
+    if (!activeTitle && matchedTab) {
+      activeTitle = matchedTab.title || matchedTab.url || '';
+    }
+    if (!activeTitle && state.activeTabUrl) {
+      activeTitle = formatDisplayUrl(state.activeTabUrl);
+    }
+    el.activeLabel.textContent = activeTitle || '目前分頁';
+
+    if (!badgeText) {
+      if (matchedGroup?.source === 'docked') {
+        badgeText = '常駐左側';
+      } else if (matchedGroup?.source === 'chrome') {
+        badgeText = matchedGroup.collapsed ? '已收合群組' : (matchedGroup.title || '分頁群組');
+      } else if (activePinned) {
+        badgeText = '已釘選';
+      } else if (state.activeTabId != null) {
+        badgeText = '頂部一般分頁';
+      }
+    }
+
+    if (badgeText) {
+      el.activeBadge.textContent = badgeText;
+      el.activeBadge.hidden = false;
+    } else {
+      el.activeBadge.hidden = true;
+    }
+
+    const prevKey = getCommandShortcut('prev-tab', 'Alt+Shift+↑');
+    const nextKey = getCommandShortcut('next-tab', 'Alt+Shift+↓');
+    const locateKey = getCommandShortcut('locate-active-tab', '');
+    if (el.prevTabBtn) el.prevTabBtn.title = `上一分頁（不跳過已收合群組 · ${prevKey} / Alt+PgUp）`;
+    if (el.nextTabBtn) el.nextTabBtn.title = `下一分頁（不跳過已收合群組 · ${nextKey} / Alt+PgDn）`;
+    if (el.locateBtn) {
+      el.locateBtn.title = locateKey
+        ? `快速定位至目前分頁（${locateKey}）`
+        : '快速定位至目前分頁（點擊立即捲動對齊）';
+    }
+  }
+
+  function triggerQuickLocate() {
+    let res = locateActiveTabInPanes({
+      behavior: 'smooth',
+      forceCenter: true,
+      persist: true,
+      flash: true
+    });
+
+    if (!res.located && ui.searchQuery) {
+      ui.searchQuery = '';
+      if (el.searchInput) el.searchInput.value = '';
+      renderWorkspace();
+      res = locateActiveTabInPanes({
+        behavior: 'smooth',
+        forceCenter: true,
+        persist: true,
+        flash: true
+      });
+    }
+
+    if (!res.located && state.settings.zoneMode === 'mirror' && ui.focusedGroupKey) {
+      ui.focusedGroupKey = null;
+      renderWorkspace();
+      res = locateActiveTabInPanes({
+        behavior: 'smooth',
+        forceCenter: true,
+        persist: true,
+        flash: true
+      });
+    }
+
+    if (res.located) {
+      ui.locateNotice = '';
+      ui.pendingLocate = res.needsMoreAlign
+        ? { activeKey: getCurrentActiveKey(), expiresAt: Date.now() + 750 }
+        : null;
+    } else {
+      ui.pendingLocate = null;
+      ui.locateNotice = '目前分頁未在左側釘選群組';
+      if (locateNoticeTimer) clearTimeout(locateNoticeTimer);
+      locateNoticeTimer = setTimeout(() => {
+        ui.locateNotice = '';
+        renderActiveBar();
+      }, 2400);
+    }
+    renderActiveBar();
   }
 
   function getCurrentActiveKey() {
@@ -653,6 +812,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       state.chromeGroups.reduce((a, g) => a + g.tabs.length, 0) +
       state.dockedGroups.reduce((a, g) => a + g.tabs.length, 0);
     el.totalBadge.textContent = String(totalItems);
+    renderActiveBar();
 
     const collapsedRendered = renderCollapsedPane(partition);
     const expandedRendered = renderExpandedPane(partition);
@@ -926,6 +1086,41 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
             <button type="button" class="lpd-seg-btn ${s.theme === 'dark' ? 'is-active' : ''}" data-set-key="theme" data-set-val="dark">深色</button>
           </div>
         </div>
+      </div>
+
+      <div class="lpd-setting-section">
+        <div class="lpd-setting-section-title">5. 上一／下一分頁快捷鍵（收合群組不跳過）</div>
+        <div class="lpd-setting-row">
+          <span>啟用網頁／面板內快捷鍵循環收合群組</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="cycleCollapsedGroupsShortcuts" ${s.cycleCollapsedGroupsShortcuts ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
+        <div class="lpd-setting-row">
+          <span>僅於釘選分頁與群組內循環（略過一般分頁）</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="cyclePinnedOnly" ${s.cyclePinnedOnly ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
+        <div class="lpd-shortcut-list">
+          <div class="lpd-shortcut-item">
+            <span>上一分頁（不跳過已收合群組）</span>
+            <span class="lpd-kbd">${escapeHtml(getCommandShortcut('prev-tab', 'Alt+Shift+↑'))} / Alt+PgUp</span>
+          </div>
+          <div class="lpd-shortcut-item">
+            <span>下一分頁（不跳過已收合群組）</span>
+            <span class="lpd-kbd">${escapeHtml(getCommandShortcut('next-tab', 'Alt+Shift+↓'))} / Alt+PgDn</span>
+          </div>
+          <div class="lpd-shortcut-item">
+            <span>快速定位目前分頁</span>
+            <span class="lpd-kbd">${escapeHtml(getCommandShortcut('locate-active-tab', '點擊「定位目前分頁」'))}</span>
+          </div>
+        </div>
+        <div class="lpd-shortcut-note">
+          Chrome 原生 <code>Ctrl+Tab</code> 由瀏覽器保留且會跳過上方已收合群組；使用上方全域快捷鍵或網頁內 <code>Alt+PgUp / PgDn</code>（亦會嘗試攔截 <code>Ctrl+PgUp / PgDn</code>）即可直接循序切換收合群組內的每個分頁並維持上方收合。
+        </div>
+        ${bridge.openShortcutsPage ? `
+          <div class="lpd-setting-row">
+            <span>於 Chrome 設定自訂全域快捷鍵</span>
+            <button type="button" class="lpd-pill-btn is-active" data-action="open-shortcuts">自訂快捷鍵</button>
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -1278,15 +1473,23 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       const action = actionEl.dataset.action;
       hideHoverPopover();
 
-      if (action === 'locate-active') {
-        const res = locateActiveTabInPanes({
-          behavior: 'smooth',
-          forceCenter: true,
-          persist: true
-        });
-        ui.pendingLocate = res.needsMoreAlign
-          ? { activeKey: getCurrentActiveKey(), expiresAt: Date.now() + 750 }
-          : null;
+      if (action === 'locate-active' || action === 'locate-active-preview') {
+        triggerQuickLocate();
+        return;
+      }
+
+      if (action === 'prev-tab') {
+        await bridge.cycleTab?.(-1, 'button', state.windowId ?? options.windowId ?? null);
+        return;
+      }
+
+      if (action === 'next-tab') {
+        await bridge.cycleTab?.(1, 'button', state.windowId ?? options.windowId ?? null);
+        return;
+      }
+
+      if (action === 'open-shortcuts') {
+        await bridge.openShortcutsPage?.();
         return;
       }
 
@@ -1752,6 +1955,8 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     }
   });
 
+  let commandsLoaded = false;
+
   async function refreshState() {
     try {
       const snap = await bridge.getState(options.windowId ?? null);
@@ -1762,6 +1967,11 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
         settings: mergeSettings(snap.settings)
       };
       ui.hasInitialData = true;
+      if (!commandsLoaded && bridge.getCommands) {
+        commandsLoaded = true;
+        const cmds = await bridge.getCommands().catch(() => []);
+        if (Array.isArray(cmds)) ui.commands = cmds;
+      }
       if (mode === 'sidepanel' && bridge.getSidePanelLayout) {
         const layout = await bridge.getSidePanelLayout().catch(() => null);
         if (layout?.side) ui.sidePanelSide = layout.side;
@@ -1775,7 +1985,51 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     }
   }
 
-  const unsubscribe = bridge.subscribe ? bridge.subscribe(() => refreshState()) : () => {};
+  const handlePanelKeydown = (e) => {
+    if (e.isComposing || e.defaultPrevented) return;
+    const rawTarget = e.composedPath?.()?.[0] || e.target;
+    const tag = rawTarget?.tagName;
+    const isEditable =
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean(rawTarget?.isContentEditable);
+
+    if (state.settings.cycleCollapsedGroupsShortcuts && bridge.cycleTab) {
+      const isAltPg = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown');
+      const isCtrlPg = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown');
+      const isAltShiftArrow =
+        !isEditable &&
+        e.altKey &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown');
+
+      if (isAltPg || isCtrlPg || isAltShiftArrow) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dir = e.key === 'PageUp' || e.key === 'ArrowUp' ? -1 : 1;
+        bridge.cycleTab(dir, mode === 'demo' ? 'button' : 'inpage', state.windowId ?? options.windowId ?? null).catch(() => {});
+        return;
+      }
+    }
+
+    if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if ((e.key === '[' || e.key === ']') && state.settings.cycleCollapsedGroupsShortcuts && bridge.cycleTab) {
+        e.preventDefault();
+        e.stopPropagation();
+        bridge.cycleTab(e.key === '[' ? -1 : 1, 'button', state.windowId ?? options.windowId ?? null).catch(() => {});
+      }
+    }
+  };
+
+  const keyTarget = mode === 'sidepanel' || mode === 'demo' ? window : el.root;
+  keyTarget.addEventListener('keydown', handlePanelKeydown, true);
+
+  const unsubscribe = bridge.subscribe
+    ? bridge.subscribe(() => refreshState(), () => triggerQuickLocate())
+    : () => {};
   refreshState();
 
   return {
@@ -1783,9 +2037,11 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     locateActive: (opts) => locateActiveTabInPanes(opts).located,
     destroy: () => {
       unsubscribe();
+      keyTarget.removeEventListener('keydown', handlePanelKeydown, true);
       if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
       if (saveScrollTimer) clearTimeout(saveScrollTimer);
       if (hoverTimer) clearTimeout(hoverTimer);
+      if (locateNoticeTimer) clearTimeout(locateNoticeTimer);
     },
     getState: () => state
   };

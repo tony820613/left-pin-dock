@@ -56,6 +56,10 @@ export function createChromeBridge(customMock = null) {
     openOptionsPage: () => send({ type: 'OPEN_OPTIONS_PAGE' }),
     getSidePanelLayout: () => send({ type: 'GET_SIDE_PANEL_LAYOUT' }),
     saveScrollState: (payload) => send({ type: 'SAVE_SCROLL_STATE', ...payload }),
+    cycleTab: (direction = 1, source = 'button', windowId = null) =>
+      send({ type: 'CYCLE_TAB', direction, source, windowId }),
+    getCommands: () => send({ type: 'GET_COMMANDS' }),
+    openShortcutsPage: () => send({ type: 'OPEN_SHORTCUTS_PAGE' }),
     resolveFaviconUrl: (pageUrl, rawFavIconUrl, title, accentHex) => {
       if (pageUrl && chrome?.runtime?.getURL) {
         try {
@@ -70,9 +74,10 @@ export function createChromeBridge(customMock = null) {
       }
       return createFallbackMonogramUrl(title, pageUrl, accentHex);
     },
-    subscribe: (onUpdate) => {
+    subscribe: (onUpdate, onLocateActive = null) => {
       const msgListener = (msg) => {
         if (msg?.type === 'LPD_STATE_CHANGED') onUpdate();
+        if (msg?.type === 'LPD_LOCATE_ACTIVE' && typeof onLocateActive === 'function') onLocateActive();
       };
       const storageListener = () => onUpdate();
       chrome.runtime?.onMessage?.addListener(msgListener);

@@ -159,7 +159,7 @@
 
   <script type="module">
     import { DEFAULT_SETTINGS, TAB_GROUP_COLORS } from '../left-pin-dock/shared/constants.js';
-    import { createFallbackMonogramUrl, mergeSettings, normalizeUrlKey, uid } from '../left-pin-dock/shared/utils.js';
+    import { createFallbackMonogramUrl, mergeSettings, normalizeUrlKey, resolveNextCycleTab, uid } from '../left-pin-dock/shared/utils.js';
     import { mountLeftPinPanel } from '../left-pin-dock/shared/panel-core.js';
 
     function makeThumb(title, bg1, bg2) {
@@ -319,6 +319,9 @@
           settings: mockStore.settings,
           activeTabId: activeTab ? activeTab.id : null,
           activeTabUrl: activeTab ? activeTab.url : '',
+          activeTabTitle: activeTab ? activeTab.title : '',
+          activeTabGroupId: activeTab ? activeTab.groupId : -1,
+          activeTabPinned: Boolean(activeTab?.pinned),
           scrollState: mockStore.scrollState,
           pinnedTabs: mockStore.tabs.filter((t) => t.pinned),
           chromeGroups: mockStore.groups.map((g) => ({
@@ -476,6 +479,24 @@
         };
         return mockStore.scrollState;
       },
+      cycleTab: async (direction = 1) => {
+        const activeTab = mockStore.tabs.find((t) => t.active) || null;
+        const nextTab = resolveNextCycleTab(mockStore.tabs, activeTab?.id ?? null, direction, {
+          pinnedOnly: Boolean(mockStore.settings.cyclePinnedOnly)
+        });
+        if (!nextTab) return null;
+        mockStore.tabs.forEach((t) => { t.active = t.id === nextTab.id; });
+        emit();
+        return { id: nextTab.id, groupId: nextTab.groupId, title: nextTab.title };
+      },
+      getCommands: async () => ([
+        { name: 'prev-tab', shortcut: 'Alt+Shift+↑', description: '上一分頁（不跳過已收合釘選群組）' },
+        { name: 'next-tab', shortcut: 'Alt+Shift+↓', description: '下一分頁（不跳過已收合釘選群組）' },
+        { name: 'locate-active-tab', shortcut: '', description: '快速定位左側欄至目前分頁' },
+        { name: 'toggle-side-panel', shortcut: 'Alt+P', description: '切換 Chrome 原生左側釘選群組欄' },
+        { name: 'toggle-left-drawer', shortcut: 'Alt+Shift+P', description: '切換網頁左側內嵌停駐欄' }
+      ]),
+      openShortcutsPage: null,
       openChromeAppearance: async () => {},
       openOptionsPage: null,
       getSidePanelLayout: async () => ({ side: 'left' }),

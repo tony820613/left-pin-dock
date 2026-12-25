@@ -25,10 +25,33 @@ async function refreshStats() {
   document.getElementById('toggle-drawer-btn').textContent = drawerEnabled
     ? '關閉網頁左側內嵌欄（目前開啟）'
     : '開啟網頁左側內嵌欄（目前關閉）';
+
+  const shortcutsListEl = document.getElementById('shortcuts-list');
+  if (shortcutsListEl && typeof chrome.commands?.getAll === 'function') {
+    const cmds = await chrome.commands.getAll().catch(() => []);
+    if (cmds.length > 0) {
+      shortcutsListEl.innerHTML = '';
+      for (const cmd of cmds) {
+        if (cmd.name === '_execute_action') continue;
+        const li = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = `${cmd.description || cmd.name}：`;
+        const code = document.createElement('code');
+        code.textContent = cmd.shortcut || '尚未綁定（可點下方按鈕設定）';
+        li.appendChild(label);
+        li.appendChild(code);
+        shortcutsListEl.appendChild(li);
+      }
+    }
+  }
 }
 
 document.getElementById('open-appearance-btn').addEventListener('click', () => {
   chrome.tabs.create({ url: 'chrome://settings/appearance', active: true });
+});
+
+document.getElementById('open-shortcuts-btn').addEventListener('click', () => {
+  chrome.tabs.create({ url: 'chrome://extensions/shortcuts', active: true });
 });
 
 document.getElementById('toggle-drawer-btn').addEventListener('click', async () => {

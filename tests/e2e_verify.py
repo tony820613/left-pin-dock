@@ -223,6 +223,37 @@ def verify_demo_ui(port: int):
             };
         }""")
         assert relocated["scrollTop"] > 0 and relocated["inView"], f"Expected locate-active button to jump to active tab: {relocated}"
+        assert "定位目前分頁" in page.locator('[data-action="locate-active"]').inner_text()
+
+        # 9. Prev/Next tab buttons and shortcuts step inside collapsed Chrome group 20 without skipping it
+        page.evaluate("""() => {
+            const { mockStore, emit } = window.__lpdSim;
+            mockStore.tabs.forEach((t) => { t.active = (t.id === 201); });
+            emit();
+        }""")
+        page.wait_for_timeout(120)
+        assert "已收合群組" in page.locator('[data-role="active-badge"]').inner_text()
+
+        page.keyboard.press("Alt+PageDown")
+        page.wait_for_timeout(120)
+        cur_after_pgdn = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_pgdn == 202, f"Expected Alt+PageDown to step inside collapsed group to 202, got {cur_after_pgdn}"
+
+        page.locator('[data-action="next-tab"]').click()
+        page.wait_for_timeout(120)
+        cur_after_btn = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_btn == 203, f"Expected next-tab button to step to 203, got {cur_after_btn}"
+
+        page.keyboard.press("Alt+Shift+ArrowUp")
+        page.wait_for_timeout(120)
+        cur_after_altshift = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_altshift == 202, f"Expected Alt+Shift+ArrowUp to step back to 202, got {cur_after_altshift}"
+
+        page.locator('[data-action="prev-tab"]').click()
+        page.wait_for_timeout(120)
+        cur_after_prev = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_prev == 201, f"Expected prev-tab button to step back to 201, got {cur_after_prev}"
+        assert "擴充功能開發 (已摺疊)" in page.locator("#sim-tabstrip").inner_text()
 
         assert not errors, f"Console/page errors detected: {errors}"
         browser.close()
@@ -427,12 +458,53 @@ def verify_real_extension(port: int):
         }""")
         assert after_reload["activeTabId"] == last_tab_id, f"Expected active tab {last_tab_id} after reload: {after_reload}"
         assert after_reload["scrollTop"] > 0 and after_reload["inView"], f"Expected reload to stay positioned on active tab: {after_reload}"
+        assert "定位目前分頁" in sp_page.locator('[data-action="locate-active"]').inner_text()
+
+        # Verify commands registered and prev/next tab cycling works INSIDE collapsed PinnedTopTest group
+        registered_cmds = sp_page.evaluate("""async () => {
+            const cmds = await chrome.commands.getAll();
+            return cmds.map((c) => ({ name: c.name, shortcut: c.shortcut || '' }));
+        }""")
+        cmd_names = {c["name"] for c in registered_cmds}
+        assert {"prev-tab", "next-tab", "locate-active-tab"}.issubset(cmd_names), f"Missing commands: {registered_cmds}"
+
+        cycle_prep = sp_page.evaluate("""async () => {
+            const groups = await chrome.tabGroups.query({ title: 'PinnedTopTest' });
+            const group = groups[0];
+            const grpTabs = (await chrome.tabs.query({ groupId: group.id })).sort((a, b) => a.index - b.index);
+            const firstGrpTab = grpTabs[0];
+            const secondGrpTab = grpTabs[1];
+            await chrome.tabs.update(firstGrpTab.id, { active: true });
+            return { groupId: group.id, firstId: firstGrpTab.id, secondId: secondGrpTab.id, lastId: grpTabs[grpTabs.length - 1].id };
+        }""")
+        sp_page.wait_for_timeout(350)
+
+        sp_page.locator('[data-action="next-tab"]').click()
+        sp_page.wait_for_timeout(450)
+        after_next = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_next["activeId"] == cycle_prep["secondId"], f"Expected next-tab to step inside collapsed group to {cycle_prep['secondId']}: {after_next}"
+        assert after_next["collapsed"] is True, f"Expected collapsed top group to remain collapsed after cycling next: {after_next}"
+
+        sp_page.locator('[data-action="prev-tab"]').click()
+        sp_page.wait_for_timeout(450)
+        after_prev = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_prev["activeId"] == cycle_prep["firstId"], f"Expected prev-tab to step back to {cycle_prep['firstId']}: {after_prev}"
+        assert after_prev["collapsed"] is True, f"Expected collapsed top group to remain collapsed after cycling prev: {after_prev}"
 
         # Open Options page and enable In-Page Left Drawer
         opt_page = context.new_page()
         opt_page.on("pageerror", lambda err: errors.append(f"options pageerror: {err}"))
         opt_page.goto(f"chrome-extension://{ext_id}/options/options.html", wait_until="networkidle")
         assert "LeftPin Dock" in opt_page.title()
+        assert opt_page.locator("#open-shortcuts-btn").is_visible()
         opt_page.click("#toggle-drawer-btn")
         opt_page.wait_for_timeout(300)
         assert "關閉網頁左側內嵌欄" in opt_page.locator("#toggle-drawer-btn").inner_text()
@@ -459,6 +531,36 @@ def verify_real_extension(port: int):
         assert drawer_box is not None and drawer_box["hasRoot"], "Shadow DOM drawer failed to mount"
         assert drawer_box["x"] == 0 and drawer_box["width"] >= 300 and drawer_box["height"] >= 500, f"Unexpected drawer geometry: {drawer_box}"
         web_page.screenshot(path=str(SCRATCH_DIR / "real_inpage_drawer.png"))
+
+        # Verify webpage keyboard shortcut Alt+PageUp cycles backward straight into collapsed group without skipping
+        plain_page = context.new_page()
+        plain_page.on("pageerror", lambda err: errors.append(f"plain pageerror: {err}"))
+        plain_page.goto(f"http://127.0.0.1:{port}/README.md", wait_until="networkidle")
+        plain_page.wait_for_selector("#left-pin-dock-shadow-host", state="attached", timeout=8000)
+        plain_page.wait_for_timeout(200)
+
+        web_tab_info = sp_page.evaluate("""async ({ groupId }) => {
+            const grpTabs = (await chrome.tabs.query({ groupId })).sort((a, b) => a.index - b.index);
+            const lastGrpTab = grpTabs[grpTabs.length - 1];
+            const allTabs = await chrome.tabs.query({ windowId: lastGrpTab.windowId });
+            const plainTab = allTabs.find((t) => (t.url || '').includes('/README.md'));
+            if (plainTab) {
+                await chrome.tabs.move(plainTab.id, { index: lastGrpTab.index + 1 });
+                await chrome.tabs.update(plainTab.id, { active: true });
+            }
+            return { plainTabId: plainTab?.id ?? null, lastGrpTabId: lastGrpTab.id };
+        }""", {"groupId": cycle_prep["groupId"]})
+        plain_page.bring_to_front()
+        plain_page.wait_for_timeout(150)
+        plain_page.keyboard.press("Alt+PageUp")
+        plain_page.wait_for_timeout(500)
+        after_web_shortcut = opt_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id, activeGroupId: active?.groupId };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_web_shortcut["activeId"] == web_tab_info["lastGrpTabId"], f"Expected Alt+PageUp from webpage to enter collapsed group tab {web_tab_info['lastGrpTabId']}: {after_web_shortcut}"
+        assert after_web_shortcut["collapsed"] is True, f"Expected collapsed top group to remain collapsed on webpage shortcut: {after_web_shortcut}"
 
         assert not errors, f"Real extension errors detected: {errors}"
         context.close()

@@ -3,6 +3,7 @@ import {
   mergeSettings,
   normalizeUrlKey,
   prunePreviewCache,
+  resolveNextCycleTab,
   uid
 } from '../shared/utils.js';
 import { extractPagePreviewInTab } from '../shared/preview-extractor.js';
@@ -14,6 +15,8 @@ const MENU_TOGGLE_LEFT_DRAWER = 'lpd_toggle_left_drawer';
 let captureTimer = null;
 let broadcastTimer = null;
 let enforceTimers = new Map();
+let lastCommandCycleAt = 0;
+let lastCommandCycleDir = 0;
 const lastCollapseAttempt = new Map(); // groupId -> timestamp
 const openSidePanelWindows = new Map(); // windowId -> count
 const sidePanelPorts = new Map(); // port -> windowId | null
@@ -294,6 +297,10 @@ async function getWindowSnapshot(windowId = null) {
     windowId: targetWindowId,
     activeTabId: activeTab?.id ?? null,
     activeTabUrl: activeTab?.url ?? '',
+    activeTabTitle: activeTab?.title || '',
+    activeTabFavIconUrl: activeTab?.favIconUrl || '',
+    activeTabGroupId: activeTab?.groupId ?? -1,
+    activeTabPinned: Boolean(activeTab?.pinned),
     scrollState,
     leftSidebarVisible: isLeftSidebarVisible(targetWindowId, settings),
     settings,
@@ -314,6 +321,58 @@ function broadcastStateUpdate() {
       chrome.tabs.sendMessage(tab.id, { type: 'LPD_STATE_CHANGED' }).catch(() => {});
     }
   }).catch(() => {});
+}
+
+function broadcastLocateActive() {
+  chrome.runtime.sendMessage({ type: 'LPD_LOCATE_ACTIVE' }).catch(() => {});
+  chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).then((tabs) => {
+    for (const tab of tabs) {
+      chrome.tabs.sendMessage(tab.id, { type: 'LPD_LOCATE_ACTIVE' }).catch(() => {});
+    }
+  }).catch(() => {});
+}
+
+async function cycleWindowTab(windowId = null, direction = 1, source = 'command') {
+  const dir = direction < 0 ? -1 : 1;
+  const now = Date.now();
+  if (source === 'command') {
+    lastCommandCycleAt = now;
+    lastCommandCycleDir = dir;
+  } else if (source === 'inpage' && now - lastCommandCycleAt < 100 && dir === lastCommandCycleDir) {
+    return null;
+  }
+
+  const targetWindowId =
+    typeof windowId === 'number'
+      ? windowId
+      : (await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null))?.id;
+
+  const [tabs, settings] = await Promise.all([
+    targetWindowId != null ? chrome.tabs.query({ windowId: targetWindowId }) : chrome.tabs.query({ currentWindow: true }),
+    getSettings()
+  ]);
+
+  if (source === 'inpage' && !settings.cycleCollapsedGroupsShortcuts) {
+    return null;
+  }
+
+  const activeTab = tabs.find((t) => t.active) || null;
+  const nextTab = resolveNextCycleTab(tabs, activeTab?.id ?? null, dir, {
+    pinnedOnly: Boolean(settings.cyclePinnedOnly)
+  });
+  if (!nextTab || nextTab.id === activeTab?.id) {
+    return activeTab ? { id: activeTab.id, groupId: activeTab.groupId } : null;
+  }
+
+  if (nextTab.groupId != null && nextTab.groupId !== -1) {
+    lastCollapseAttempt.delete(nextTab.groupId);
+  }
+  await chrome.tabs.update(nextTab.id, { active: true });
+  if (targetWindowId != null && settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(targetWindowId, settings)) {
+    scheduleEnforceCollapse(targetWindowId, 25);
+  }
+  scheduleBroadcast();
+  return { id: nextTab.id, groupId: nextTab.groupId, title: nextTab.title || '' };
 }
 
 function scheduleBroadcast() {
@@ -416,7 +475,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.commands?.onCommand.addListener(async (command) => {
-  if (command === 'toggle-side-panel') {
+  if (command === 'prev-tab') {
+    await cycleWindowTab(null, -1, 'command').catch(() => {});
+  } else if (command === 'next-tab') {
+    await cycleWindowTab(null, 1, 'command').catch(() => {});
+  } else if (command === 'locate-active-tab') {
+    broadcastLocateActive();
+  } else if (command === 'toggle-side-panel') {
     const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
     if (win?.id && chrome.sidePanel?.open) {
       chrome.sidePanel.open({ windowId: win.id }).catch(() => {});
@@ -1051,6 +1116,23 @@ async function handleMessage(msg, sender) {
     case 'SAVE_SCROLL_STATE': {
       const wid = msg.windowId ?? windowId ?? null;
       return setScrollState(wid, msg);
+    }
+
+    case 'CYCLE_TAB': {
+      const wid = msg.windowId ?? windowId ?? null;
+      return cycleWindowTab(wid, Number(msg.direction) || 1, msg.source || 'button');
+    }
+
+    case 'GET_COMMANDS': {
+      if (typeof chrome.commands?.getAll === 'function') {
+        return chrome.commands.getAll().catch(() => []);
+      }
+      return [];
+    }
+
+    case 'OPEN_SHORTCUTS_PAGE': {
+      await chrome.tabs.create({ url: 'chrome://extensions/shortcuts', active: true });
+      return true;
     }
 
     default:
