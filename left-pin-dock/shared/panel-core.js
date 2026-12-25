@@ -92,6 +92,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <span class="lpd-active-bar-badge" data-role="active-badge" hidden></span>
         </button>
         <div class="lpd-active-controls">
+          <button type="button" class="lpd-nav-scope-btn" data-action="toggle-cycle-current-group" aria-pressed="false" title="切換巡迴範圍：開啟時只在目前群組內巡迴">本組</button>
           <button type="button" class="lpd-nav-step-btn" data-action="prev-tab" title="上一分頁（不跳過已收合群組）">◀</button>
           <button type="button" class="lpd-nav-step-btn" data-action="next-tab" title="下一分頁（不跳過已收合群組）">▶</button>
           <button type="button" class="lpd-locate-btn" data-action="locate-active" title="快速定位至目前分頁">
@@ -161,6 +162,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     activeBar: rootEl.querySelector('[data-role="active-bar"]'),
     activeLabel: rootEl.querySelector('[data-role="active-label"]'),
     activeBadge: rootEl.querySelector('[data-role="active-badge"]'),
+    cycleScopeBtn: rootEl.querySelector('[data-action="toggle-cycle-current-group"]'),
     prevTabBtn: rootEl.querySelector('[data-action="prev-tab"]'),
     nextTabBtn: rootEl.querySelector('[data-action="next-tab"]'),
     locateBtn: rootEl.querySelector('[data-action="locate-active"]'),
@@ -406,8 +408,17 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     const prevKey = getCommandShortcut('prev-tab', 'Alt+Shift+↑');
     const nextKey = getCommandShortcut('next-tab', 'Alt+Shift+↓');
     const locateKey = getCommandShortcut('locate-active-tab', '');
-    if (el.prevTabBtn) el.prevTabBtn.title = `上一分頁（不跳過已收合群組 · ${prevKey} / Alt+PgUp）`;
-    if (el.nextTabBtn) el.nextTabBtn.title = `下一分頁（不跳過已收合群組 · ${nextKey} / Alt+PgDn）`;
+    const groupOnly = Boolean(state.settings.cycleCurrentGroupOnly);
+    if (el.cycleScopeBtn) {
+      el.cycleScopeBtn.classList.toggle('is-active', groupOnly);
+      el.cycleScopeBtn.setAttribute('aria-pressed', groupOnly ? 'true' : 'false');
+      el.cycleScopeBtn.title = groupOnly
+        ? '目前：只在目前群組內巡迴（點擊切換為跨群組巡迴）'
+        : '目前：跨群組與所有分頁巡迴（點擊切換為只在目前群組內巡迴）';
+    }
+    const scopeHint = groupOnly ? '僅於目前群組內巡迴' : '不跳過已收合群組';
+    if (el.prevTabBtn) el.prevTabBtn.title = `上一分頁（${scopeHint} · ${prevKey} / Alt+PgUp）`;
+    if (el.nextTabBtn) el.nextTabBtn.title = `下一分頁（${scopeHint} · ${nextKey} / Alt+PgDn）`;
     if (el.locateBtn) {
       el.locateBtn.title = locateKey
         ? `快速定位至目前分頁（${locateKey}）`
@@ -1095,6 +1106,10 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <label class="lpd-switch"><input type="checkbox" data-check-key="cycleCollapsedGroupsShortcuts" ${s.cycleCollapsedGroupsShortcuts ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
         <div class="lpd-setting-row">
+          <span>只在目前群組內巡迴（不跨其他群組）</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="cycleCurrentGroupOnly" ${s.cycleCurrentGroupOnly ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
+        <div class="lpd-setting-row">
           <span>僅於釘選分頁與群組內循環（略過一般分頁）</span>
           <label class="lpd-switch"><input type="checkbox" data-check-key="cyclePinnedOnly" ${s.cyclePinnedOnly ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
@@ -1485,6 +1500,14 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
 
       if (action === 'locate-active' || action === 'locate-active-preview') {
         triggerQuickLocate();
+        return;
+      }
+
+      if (action === 'toggle-cycle-current-group') {
+        commitSettingsPatch(
+          { cycleCurrentGroupOnly: !state.settings.cycleCurrentGroupOnly },
+          { renderSettings: true, immediate: true }
+        );
         return;
       }
 

@@ -41,8 +41,10 @@ test('mergeSettings clamps invalid numeric bounds and falls back invalid enums',
   assert.equal(mergeSettings({ autoScrollToActiveTab: false }).autoScrollToActiveTab, false);
   assert.equal(s.cycleCollapsedGroupsShortcuts, true);
   assert.equal(s.cyclePinnedOnly, false);
+  assert.equal(s.cycleCurrentGroupOnly, false);
   assert.equal(s.cycleTempExpandSeconds, 10);
   assert.equal(mergeSettings({ cycleCollapsedGroupsShortcuts: false, cyclePinnedOnly: true }).cyclePinnedOnly, true);
+  assert.equal(mergeSettings({ cycleCurrentGroupOnly: true }).cycleCurrentGroupOnly, true);
   assert.equal(mergeSettings({ cycleTempExpandSeconds: 999 }).cycleTempExpandSeconds, 60);
   assert.equal(mergeSettings({ cycleTempExpandSeconds: -3 }).cycleTempExpandSeconds, 0);
 });
@@ -185,6 +187,21 @@ test('resolveNextCycleTab steps inside collapsed tab groups without skipping and
   assert.equal(resolveNextCycleTab(tabs, 1, -1, { pinnedOnly: true })?.id, 4);
   assert.equal(resolveNextCycleTab(tabs, 5, 1, { pinnedOnly: true })?.id, 1);
   assert.equal(resolveNextCycleTab(tabs, 5, -1, { pinnedOnly: true })?.id, 4);
+
+  // currentGroupOnly wraps strictly within active tab's own group without crossing to other groups
+  const multiTabs = [
+    ...tabs,
+    { id: 6, index: 5, pinned: true, groupId: -1, active: false },
+    { id: 7, index: 6, pinned: false, groupId: -1, active: false }
+  ];
+  assert.equal(resolveNextCycleTab(multiTabs, 2, 1, { currentGroupOnly: true })?.id, 3);
+  assert.equal(resolveNextCycleTab(multiTabs, 3, 1, { currentGroupOnly: true })?.id, 2);
+  assert.equal(resolveNextCycleTab(multiTabs, 2, -1, { currentGroupOnly: true })?.id, 3);
+  assert.equal(resolveNextCycleTab(multiTabs, 4, 1, { currentGroupOnly: true })?.id, 4);
+  assert.equal(resolveNextCycleTab(multiTabs, 1, 1, { currentGroupOnly: true })?.id, 6);
+  assert.equal(resolveNextCycleTab(multiTabs, 6, 1, { currentGroupOnly: true })?.id, 1);
+  assert.equal(resolveNextCycleTab(multiTabs, 5, 1, { currentGroupOnly: true })?.id, 7);
+  assert.equal(resolveNextCycleTab(multiTabs, 7, 1, { currentGroupOnly: true, pinnedOnly: true })?.id, 1);
 
   assert.equal(resolveNextCycleTab([], null, 1), null);
 });

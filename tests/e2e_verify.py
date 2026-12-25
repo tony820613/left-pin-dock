@@ -266,15 +266,46 @@ def verify_demo_ui(port: int):
         assert cur_after_prev == 201, f"Expected prev-tab button to step back to 201, got {cur_after_prev}"
         assert "擴充功能開發 (已摺疊)" not in page.locator("#sim-tabstrip").inner_text()
 
-        # Configure auto-collapse timeout to 1 second via live settings UI and verify it auto-collapses back
+        # Toggle "只在目前群組內巡迴" ON via active-bar switch and verify wrapping strictly inside group 20
+        scope_btn = page.locator('[data-action="toggle-cycle-current-group"]')
+        assert scope_btn.get_attribute("aria-pressed") == "false"
+        scope_btn.click()
+        page.wait_for_timeout(100)
+        assert scope_btn.get_attribute("aria-pressed") == "true"
+
+        page.locator('[data-action="prev-tab"]').click()
+        page.wait_for_timeout(120)
+        cur_group_wrap_back = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_group_wrap_back == 203, f"Expected currentGroupOnly prev from 201 to wrap to 203 inside group 20, got {cur_group_wrap_back}"
+
+        page.locator('[data-action="next-tab"]').click()
+        page.wait_for_timeout(120)
+        cur_group_wrap_fwd = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_group_wrap_fwd == 201, f"Expected currentGroupOnly next from 203 to wrap to 201 inside group 20, got {cur_group_wrap_fwd}"
+
+        # Sync check with settings drawer switch: turn OFF currentGroupOnly and confirm cycling can exit group 20 again
         page.click('[data-action="toggle-settings"]')
         page.wait_for_selector('[data-role="settings-drawer"]:not([hidden])')
+        assert page.locator('[data-check-key="cycleCurrentGroupOnly"]').is_checked()
+        group_switch = page.locator('.lpd-switch:has([data-check-key="cycleCurrentGroupOnly"])')
+        group_switch.scroll_into_view_if_needed()
+        group_switch.click()
+        page.wait_for_timeout(100)
+        assert not page.locator('[data-check-key="cycleCurrentGroupOnly"]').is_checked()
+        assert scope_btn.get_attribute("aria-pressed") == "false"
+
         assert "10 秒" in page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
         page.locator('[data-num-key="cycleTempExpandSeconds"]').fill("1")
         page.locator('[data-num-key="cycleTempExpandSeconds"]').dispatch_event("input")
         assert "1 秒" in page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
         page.locator('.lpd-settings-header [data-action="toggle-settings"]').click()
 
+        page.locator('[data-action="prev-tab"]').click()
+        page.wait_for_timeout(120)
+        cur_after_cross = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_cross == 4, f"Expected multi-group prev from 201 to exit group 20 to 4, got {cur_after_cross}"
+
+        # Restore tab 201 and test auto-collapse after 1s timeout
         page.locator('[data-action="next-tab"]').click()
         page.wait_for_timeout(150)
         assert "擴充功能開發 (已摺疊)" not in page.locator("#sim-tabstrip").inner_text()
@@ -533,9 +564,47 @@ def verify_real_extension(port: int):
         assert after_prev["activeId"] == cycle_prep["firstId"], f"Expected prev-tab to step back to {cycle_prep['firstId']}: {after_prev}"
         assert after_prev["collapsed"] is False, f"Expected prev-tab to keep top group auto-expanded: {after_prev}"
 
-        # Set auto-collapse timeout to 1s via settings UI, verify inner tab activation refreshes countdown, and verify auto-collapse
+        # Enable "只在目前群組內巡迴" in real Side Panel and verify wrapping within PinnedTopTest only
+        real_scope_btn = sp_page.locator('[data-action="toggle-cycle-current-group"]')
+        assert real_scope_btn.get_attribute("aria-pressed") == "false"
+        real_scope_btn.click()
+        sp_page.wait_for_timeout(150)
+        assert real_scope_btn.get_attribute("aria-pressed") == "true"
+
+        sp_page.locator('[data-action="prev-tab"]').click()
+        sp_page.wait_for_timeout(450)
+        after_group_wrap_back = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_group_wrap_back["activeId"] == cycle_prep["lastId"], (
+            f"Expected currentGroupOnly prev from first tab to wrap to lastId {cycle_prep['lastId']}: {after_group_wrap_back}"
+        )
+        assert after_group_wrap_back["collapsed"] is False
+
+        sp_page.locator('[data-action="next-tab"]').click()
+        sp_page.wait_for_timeout(450)
+        after_group_wrap_fwd = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_group_wrap_fwd["activeId"] == cycle_prep["firstId"], (
+            f"Expected currentGroupOnly next from last tab to wrap to firstId {cycle_prep['firstId']}: {after_group_wrap_fwd}"
+        )
+
+        # Turn OFF via settings switch inside real Side Panel and confirm scope button syncs
         sp_page.click('[data-action="toggle-settings"]')
         sp_page.wait_for_selector('[data-role="settings-drawer"]:not([hidden])')
+        assert sp_page.locator('[data-check-key="cycleCurrentGroupOnly"]').is_checked()
+        real_group_switch = sp_page.locator('.lpd-switch:has([data-check-key="cycleCurrentGroupOnly"])')
+        real_group_switch.scroll_into_view_if_needed()
+        real_group_switch.click()
+        sp_page.wait_for_timeout(150)
+        assert not sp_page.locator('[data-check-key="cycleCurrentGroupOnly"]').is_checked()
+        assert real_scope_btn.get_attribute("aria-pressed") == "false"
+
         assert "10 秒" in sp_page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
         sp_page.locator('[data-num-key="cycleTempExpandSeconds"]').fill("1")
         sp_page.locator('[data-num-key="cycleTempExpandSeconds"]').dispatch_event("input")

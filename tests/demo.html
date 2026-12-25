@@ -495,7 +495,8 @@
       cycleTab: async (direction = 1) => {
         const activeTab = mockStore.tabs.find((t) => t.active) || null;
         const nextTab = resolveNextCycleTab(mockStore.tabs, activeTab?.id ?? null, direction, {
-          pinnedOnly: Boolean(mockStore.settings.cyclePinnedOnly)
+          pinnedOnly: Boolean(mockStore.settings.cyclePinnedOnly),
+          currentGroupOnly: Boolean(mockStore.settings.cycleCurrentGroupOnly)
         });
         if (!nextTab) return null;
         mockStore.tabs.forEach((t) => { t.active = t.id === nextTab.id; });

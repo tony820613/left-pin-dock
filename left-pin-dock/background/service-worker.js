@@ -438,7 +438,8 @@ async function cycleWindowTab(windowId = null, direction = 1, source = 'command'
 
   const activeTab = tabs.find((t) => t.active) || null;
   const nextTab = resolveNextCycleTab(tabs, activeTab?.id ?? null, dir, {
-    pinnedOnly: Boolean(settings.cyclePinnedOnly)
+    pinnedOnly: Boolean(settings.cyclePinnedOnly),
+    currentGroupOnly: Boolean(settings.cycleCurrentGroupOnly)
   });
   if (!nextTab || nextTab.id === activeTab?.id) {
     return activeTab ? { id: activeTab.id, groupId: activeTab.groupId } : null;

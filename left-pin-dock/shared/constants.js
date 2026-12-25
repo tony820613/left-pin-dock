@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   autoScrollToActiveTab: true, // keep sidebar scroll anchored/located to current active tab
   cycleCollapsedGroupsShortcuts: true, // allow prev/next tab shortcuts to step through collapsed pinned groups
   cyclePinnedOnly: false, // false = cycle all window tabs without skipping collapsed groups; true = pinned/grouped tabs only
+  cycleCurrentGroupOnly: false, // true = cycle only inside the current active tab's group without crossing into other groups
   cycleTempExpandSeconds: 10, // auto-expand collapsed top group when cycling into it, then re-collapse after N seconds (0 = keep collapsed)
 
   // Two-row / two-column layout ("兩行顯示")

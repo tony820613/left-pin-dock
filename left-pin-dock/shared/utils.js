@@ -41,6 +41,7 @@ export function mergeSettings(raw) {
   next.autoScrollToActiveTab = Boolean(next.autoScrollToActiveTab);
   next.cycleCollapsedGroupsShortcuts = Boolean(next.cycleCollapsedGroupsShortcuts);
   next.cyclePinnedOnly = Boolean(next.cyclePinnedOnly);
+  next.cycleCurrentGroupOnly = Boolean(next.cycleCurrentGroupOnly);
   next.cycleTempExpandSeconds = clamp(Math.round(next.cycleTempExpandSeconds), 0, 60);
   return next;
 }
@@ -285,17 +286,38 @@ export function partitionLeftItems({
 /**
  * Resolve the next or previous tab for cycling without skipping collapsed tab groups.
  */
-export function resolveNextCycleTab(tabs = [], activeTabId = null, direction = 1, { pinnedOnly = false } = {}) {
+export function resolveNextCycleTab(
+  tabs = [],
+  activeTabId = null,
+  direction = 1,
+  { pinnedOnly = false, currentGroupOnly = false } = {}
+) {
   const sorted = [...(Array.isArray(tabs) ? tabs : [])].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
   if (sorted.length === 0) return null;
 
   const dir = direction < 0 ? -1 : 1;
-  let candidates = pinnedOnly
-    ? sorted.filter((t) => Boolean(t?.pinned) || (t?.groupId != null && t.groupId !== -1))
-    : sorted;
+  const activeTab = sorted.find((t) => t?.id === activeTabId) || sorted.find((t) => t?.active) || null;
+
+  let candidates;
+  if (currentGroupOnly && activeTab) {
+    const activeGroupId = activeTab.groupId != null && activeTab.groupId !== -1 ? activeTab.groupId : null;
+    if (activeGroupId !== null) {
+      candidates = sorted.filter((t) => t?.groupId === activeGroupId);
+    } else if (activeTab.pinned) {
+      candidates = sorted.filter((t) => Boolean(t?.pinned) && (t?.groupId == null || t.groupId === -1));
+    } else if (!pinnedOnly) {
+      candidates = sorted.filter((t) => !t?.pinned && (t?.groupId == null || t.groupId === -1));
+    } else {
+      candidates = sorted.filter((t) => Boolean(t?.pinned) || (t?.groupId != null && t.groupId !== -1));
+    }
+  } else {
+    candidates = pinnedOnly
+      ? sorted.filter((t) => Boolean(t?.pinned) || (t?.groupId != null && t.groupId !== -1))
+      : sorted;
+  }
+
   if (candidates.length === 0) candidates = sorted;
 
-  const activeTab = sorted.find((t) => t?.id === activeTabId) || sorted.find((t) => t?.active) || null;
   if (!activeTab) return dir > 0 ? candidates[0] : candidates[candidates.length - 1];
 
   const candidateIdx = candidates.findIndex((t) => t?.id === activeTab.id);
