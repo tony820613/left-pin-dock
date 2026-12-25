@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {
   clamp,
   createFallbackMonogramUrl,
-  findSkippedCollapsedGroupTabs,
   formatDisplayUrl,
   mergeSettings,
   normalizeUrlKey,
@@ -42,9 +41,7 @@ test('mergeSettings clamps invalid numeric bounds and falls back invalid enums',
   assert.equal(mergeSettings({ autoScrollToActiveTab: false }).autoScrollToActiveTab, false);
   assert.equal(s.cycleCollapsedGroupsShortcuts, true);
   assert.equal(s.cyclePinnedOnly, false);
-  const migrated = mergeSettings({ cycleCollapsedGroupsShortcuts: false, cyclePinnedOnly: true });
-  assert.equal(migrated.cycleCollapsedGroupsShortcuts, true);
-  assert.equal(migrated.cyclePinnedOnly, true);
+  assert.equal(mergeSettings({ cycleCollapsedGroupsShortcuts: false, cyclePinnedOnly: true }).cyclePinnedOnly, true);
 });
 
 test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mode', () => {
@@ -187,42 +184,4 @@ test('resolveNextCycleTab steps inside collapsed tab groups without skipping and
   assert.equal(resolveNextCycleTab(tabs, 5, -1, { pinnedOnly: true })?.id, 4);
 
   assert.equal(resolveNextCycleTab([], null, 1), null);
-});
-
-test('findSkippedCollapsedGroupTabs recovers skipped collapsed group tabs and leaves normal jumps intact', () => {
-  const tabs = [
-    { id: 1, index: 0, pinned: true, groupId: -1 },
-    { id: 2, index: 1, pinned: false, groupId: 10 },
-    { id: 3, index: 2, pinned: false, groupId: 10 },
-    { id: 4, index: 3, pinned: false, groupId: 20 },
-    { id: 5, index: 4, pinned: false, groupId: -1 }
-  ];
-  const collapsed = new Set([10, 20]);
-
-  // Forward skip over collapsed groups (Ctrl+Tab): 1 -> 5 lands on 2; inside 2 -> 5 lands on 3
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 1, 5, collapsed, 1)?.id, 2);
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 2, 5, collapsed, 1)?.id, 3);
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 3, 5, collapsed, 1)?.id, 4);
-  // Exiting collapsed group at boundary (4 -> 5) should stay on 5
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 4, 5, collapsed, 1), null);
-
-  // Backward skip over collapsed groups (Ctrl+Shift+Tab): 5 -> 1 lands on 4; inside 4 -> 1 lands on 3
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 5, 1, collapsed, -1)?.id, 4);
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 4, 1, collapsed, -1)?.id, 3);
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 3, 1, collapsed, -1)?.id, 2);
-  // Exiting collapsed group backward (2 -> 1) should stay on 1
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 2, 1, collapsed, -1), null);
-
-  // Ambiguous direction (dirHint = 0): resolves unambiguous collapsed arc
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 1, 5, collapsed, 0)?.id, 2);
-  assert.equal(findSkippedCollapsedGroupTabs(tabs, 5, 1, collapsed, 0)?.id, 4);
-
-  // If an uncollapsed regular tab lies between prev and next, do NOT redirect
-  const mixedTabs = [
-    { id: 1, index: 0, pinned: true, groupId: -1 },
-    { id: 2, index: 1, pinned: false, groupId: 10 },
-    { id: 6, index: 2, pinned: false, groupId: -1 },
-    { id: 5, index: 3, pinned: false, groupId: -1 }
-  ];
-  assert.equal(findSkippedCollapsedGroupTabs(mixedTabs, 1, 5, collapsed, 1), null);
 });

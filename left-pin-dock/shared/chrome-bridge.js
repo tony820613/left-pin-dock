@@ -58,7 +58,6 @@ export function createChromeBridge(customMock = null) {
     saveScrollState: (payload) => send({ type: 'SAVE_SCROLL_STATE', ...payload }),
     cycleTab: (direction = 1, source = 'button', windowId = null) =>
       send({ type: 'CYCLE_TAB', direction, source, windowId }),
-    sendNativeNavHint: (payload = {}) => send({ type: 'NATIVE_NAV_HINT', ...payload }),
     getCommands: () => send({ type: 'GET_COMMANDS' }),
     openShortcutsPage: () => send({ type: 'OPEN_SHORTCUTS_PAGE' }),
     resolveFaviconUrl: (pageUrl, rawFavIconUrl, title, accentHex) => {

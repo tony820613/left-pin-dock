@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS = {
   includeAllTabGroups: true, // show Chrome native tabGroups + pinned tabs alongside docked groups
   keepTopGroupsCollapsedWhenSidebarOpen: true, // keep top Chrome pinned groups collapsed while left sidebar is visible
   autoScrollToActiveTab: true, // keep sidebar scroll anchored/located to current active tab
-  cycleCollapsedGroupsShortcuts: true, // unconditionally keep prev/next shortcuts working inside collapsed groups
+  cycleCollapsedGroupsShortcuts: true, // allow prev/next tab shortcuts to step through collapsed pinned groups
   cyclePinnedOnly: false, // false = cycle all window tabs without skipping collapsed groups; true = pinned/grouped tabs only
 
   // Two-row / two-column layout ("兩行顯示")

@@ -1089,7 +1089,11 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       </div>
 
       <div class="lpd-setting-section">
-        <div class="lpd-setting-section-title">5. 上一／下一分頁快捷鍵（無條件不跳過收合群組）</div>
+        <div class="lpd-setting-section-title">5. 上一／下一分頁快捷鍵（收合群組不跳過）</div>
+        <div class="lpd-setting-row">
+          <span>啟用網頁／面板內快捷鍵循環收合群組</span>
+          <label class="lpd-switch"><input type="checkbox" data-check-key="cycleCollapsedGroupsShortcuts" ${s.cycleCollapsedGroupsShortcuts ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
+        </div>
         <div class="lpd-setting-row">
           <span>僅於釘選分頁與群組內循環（略過一般分頁）</span>
           <label class="lpd-switch"><input type="checkbox" data-check-key="cyclePinnedOnly" ${s.cyclePinnedOnly ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
@@ -1109,7 +1113,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           </div>
         </div>
         <div class="lpd-shortcut-note">
-          已預設無條件接管網頁與側邊欄內上下分頁切換，並於一般網頁偵測原生 <code>Ctrl+Tab</code> 跳過收合群組時自動補回進入群組。因 Chrome 規範禁止擴充功能註冊 <code>Ctrl+Tab</code>，若要在 <code>chrome://</code> 分頁或網址列聚焦時也讓<strong>羅技滑鼠／鍵盤</strong>生效，建議於 Logi Options+ 將按鍵設為 <code>Alt+Shift+↑ / ↓</code>（或自訂下方快捷鍵）。
+          Chrome 原生 <code>Ctrl+Tab</code> 由瀏覽器保留且會跳過上方已收合群組；使用上方全域快捷鍵或網頁內 <code>Alt+PgUp / PgDn</code>（亦會嘗試攔截 <code>Ctrl+PgUp / PgDn</code>）即可直接循序切換收合群組內的每個分頁並維持上方收合。
         </div>
         ${bridge.openShortcutsPage ? `
           <div class="lpd-setting-row">
@@ -1981,12 +1985,6 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     }
   }
 
-  const emitNavHint = (payload) => {
-    if (mode !== 'demo' && bridge.sendNativeNavHint) {
-      bridge.sendNativeNavHint(payload).catch(() => {});
-    }
-  };
-
   const handlePanelKeydown = (e) => {
     if (e.isComposing || e.defaultPrevented) return;
     const rawTarget = e.composedPath?.()?.[0] || e.target;
@@ -1997,64 +1995,28 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       tag === 'SELECT' ||
       Boolean(rawTarget?.isContentEditable);
 
-    if (bridge.cycleTab) {
+    if (state.settings.cycleCollapsedGroupsShortcuts && bridge.cycleTab) {
       const isAltPg = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown');
       const isCtrlPg = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown');
-      const isCtrlTab = e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab';
       const isAltShiftArrow =
         !isEditable &&
         e.altKey &&
         e.shiftKey &&
         !e.ctrlKey &&
         !e.metaKey &&
-        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight');
-      const isMacCmdOptArrow =
-        !isEditable &&
-        e.metaKey &&
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
-      const isMacCmdShiftBracket =
-        !isEditable &&
-        e.metaKey &&
-        e.shiftKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        (e.key === '[' || e.key === ']' || e.code === 'BracketLeft' || e.code === 'BracketRight');
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown');
 
-      if (isAltPg || isCtrlPg || isCtrlTab || isAltShiftArrow || isMacCmdOptArrow || isMacCmdShiftBracket) {
+      if (isAltPg || isCtrlPg || isAltShiftArrow) {
         e.preventDefault();
         e.stopPropagation();
-        let dir = 1;
-        if (isCtrlTab) {
-          dir = e.shiftKey ? -1 : 1;
-        } else if (
-          e.key === 'PageUp' ||
-          e.key === 'ArrowUp' ||
-          e.key === 'ArrowLeft' ||
-          e.key === '[' ||
-          e.code === 'BracketLeft'
-        ) {
-          dir = -1;
-        }
+        const dir = e.key === 'PageUp' || e.key === 'ArrowUp' ? -1 : 1;
         bridge.cycleTab(dir, mode === 'demo' ? 'button' : 'inpage', state.windowId ?? options.windowId ?? null).catch(() => {});
         return;
       }
     }
 
-    if (e.key === 'Control' && !e.altKey && !e.metaKey) {
-      emitNavHint({ held: true, dirHint: e.shiftKey ? -1 : 1 });
-    } else if (e.key === 'Shift' && e.ctrlKey && !e.altKey && !e.metaKey) {
-      emitNavHint({ held: true, dirHint: -1 });
-    } else if (e.ctrlKey && !e.altKey && !e.metaKey) {
-      emitNavHint({ cancel: true });
-    } else if ((e.key === 'Meta' && e.altKey) || (e.key === 'Alt' && e.metaKey)) {
-      emitNavHint({ held: true, dirHint: 0 });
-    }
-
     if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if ((e.key === '[' || e.key === ']') && bridge.cycleTab) {
+      if ((e.key === '[' || e.key === ']') && state.settings.cycleCollapsedGroupsShortcuts && bridge.cycleTab) {
         e.preventDefault();
         e.stopPropagation();
         bridge.cycleTab(e.key === '[' ? -1 : 1, 'button', state.windowId ?? options.windowId ?? null).catch(() => {});
@@ -2062,24 +2024,8 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     }
   };
 
-  const handlePanelKeyup = (e) => {
-    if (e.key === 'Control') {
-      emitNavHint({ release: true, dirHint: e.shiftKey ? -1 : 1 });
-    } else if (e.key === 'Shift' && e.ctrlKey) {
-      emitNavHint({ updateOnly: true, held: true, dirHint: 1 });
-    } else if (e.key === 'Meta' || e.key === 'Alt') {
-      emitNavHint({ release: true });
-    }
-  };
-
-  const handlePanelPointerdown = () => {
-    emitNavHint({ cancel: true });
-  };
-
   const keyTarget = mode === 'sidepanel' || mode === 'demo' ? window : el.root;
   keyTarget.addEventListener('keydown', handlePanelKeydown, true);
-  keyTarget.addEventListener('keyup', handlePanelKeyup, true);
-  keyTarget.addEventListener('pointerdown', handlePanelPointerdown, true);
 
   const unsubscribe = bridge.subscribe
     ? bridge.subscribe(() => refreshState(), () => triggerQuickLocate())
@@ -2092,8 +2038,6 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
     destroy: () => {
       unsubscribe();
       keyTarget.removeEventListener('keydown', handlePanelKeydown, true);
-      keyTarget.removeEventListener('keyup', handlePanelKeyup, true);
-      keyTarget.removeEventListener('pointerdown', handlePanelPointerdown, true);
       if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
       if (saveScrollTimer) clearTimeout(saveScrollTimer);
       if (hoverTimer) clearTimeout(hoverTimer);

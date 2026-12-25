@@ -81,17 +81,6 @@
         "https://*/*"
       ],
       "js": [
-        "content/shortcut-guard.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true
-    },
-    {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
         "content/left-drawer.js"
       ],
       "run_at": "document_idle"

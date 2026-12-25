@@ -1,6 +1,5 @@
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../shared/constants.js';
 import {
-  findSkippedCollapsedGroupTabs,
   mergeSettings,
   normalizeUrlKey,
   prunePreviewCache,
@@ -22,10 +21,6 @@ const lastCollapseAttempt = new Map(); // groupId -> timestamp
 const openSidePanelWindows = new Map(); // windowId -> count
 const sidePanelPorts = new Map(); // port -> windowId | null
 const drawerPorts = new Map(); // port -> { windowId: number | null, pinned: boolean }
-const lastActiveTabByWin = new Map(); // windowId -> tabId
-const navHintByWin = new Map(); // windowId | 'global' -> { held, dirHint, ts }
-const lastStructureChangeByWin = new Map(); // windowId -> timestamp
-const programmaticSwitchByWin = new Map(); // windowId -> { tabId, expiresAt }
 
 async function getStore(keys) {
   return chrome.storage.local.get(keys);
@@ -253,139 +248,6 @@ async function setScrollState(windowId, statePatch) {
   return nextEntry;
 }
 
-const ACTIVE_TAB_SESSION_KEY = 'lpd_last_active_tab_by_win';
-
-function recordWindowActiveTab(windowId, tabId) {
-  if (typeof windowId !== 'number' || typeof tabId !== 'number') return;
-  lastActiveTabByWin.set(windowId, tabId);
-  try {
-    if (chrome.storage?.session) {
-      chrome.storage.session.get([ACTIVE_TAB_SESSION_KEY]).then((res) => {
-        const map = { ...(res?.[ACTIVE_TAB_SESSION_KEY] || {}), [String(windowId)]: tabId };
-        return chrome.storage.session.set({ [ACTIVE_TAB_SESSION_KEY]: map });
-      }).catch(() => {});
-    }
-  } catch {}
-}
-
-async function getFallbackWindowLastActiveTab(windowId) {
-  if (typeof windowId !== 'number') return null;
-  try {
-    if (chrome.storage?.session) {
-      const res = await chrome.storage.session.get([ACTIVE_TAB_SESSION_KEY]);
-      const val = res?.[ACTIVE_TAB_SESSION_KEY]?.[String(windowId)];
-      if (typeof val === 'number') return val;
-    }
-  } catch {}
-  return null;
-}
-
-function setNavHint(key, { held = false, dirHint = 0, cancel = false, release = false, updateOnly = false } = {}) {
-  const now = Date.now();
-  if (cancel) {
-    navHintByWin.delete(key);
-    navHintByWin.delete('global');
-    return;
-  }
-  const existing = navHintByWin.get(key) || navHintByWin.get('global') || null;
-  if (release) {
-    if (!existing || existing.cancel) return;
-    navHintByWin.set(key, {
-      ...existing,
-      held: false,
-      ...(dirHint ? { dirHint } : {}),
-      ts: now
-    });
-    return;
-  }
-  if (updateOnly) {
-    if (!existing || existing.cancel) return;
-    navHintByWin.set(key, {
-      ...existing,
-      held: Boolean(held),
-      dirHint: dirHint || existing.dirHint || 0,
-      ts: now
-    });
-    return;
-  }
-  navHintByWin.set(key, { held: Boolean(held), dirHint: dirHint || 0, ts: now, cancel: false });
-}
-
-function getActiveNavHint(windowId) {
-  const winHint = typeof windowId === 'number' ? navHintByWin.get(windowId) : null;
-  const globalHint = navHintByWin.get('global') || null;
-  const hint =
-    winHint && globalHint
-      ? (winHint.ts >= globalHint.ts ? winHint : globalHint)
-      : (winHint || globalHint);
-  if (!hint || hint.cancel) return null;
-  const age = Date.now() - hint.ts;
-  if (hint.held && age < 6000) return hint;
-  if (!hint.held && age < 850) return hint;
-  return null;
-}
-
-function clearNavHint(windowId) {
-  if (typeof windowId === 'number') navHintByWin.delete(windowId);
-  navHintByWin.delete('global');
-}
-
-function markProgrammaticSwitch(windowId, tabId) {
-  if (typeof windowId !== 'number' || typeof tabId !== 'number') return;
-  programmaticSwitchByWin.set(windowId, { tabId, expiresAt: Date.now() + 600 });
-}
-
-async function recoverSkippedCollapsedTabOnActivated(windowId, tabId, syncPrevTabId) {
-  if (typeof windowId !== 'number' || typeof tabId !== 'number') return;
-
-  const prog = programmaticSwitchByWin.get(windowId);
-  if (prog && prog.tabId === tabId && Date.now() < prog.expiresAt) {
-    programmaticSwitchByWin.delete(windowId);
-    return;
-  }
-
-  if (Date.now() - (lastStructureChangeByWin.get(windowId) || 0) < 280) {
-    return;
-  }
-
-  const prevTabId = syncPrevTabId ?? (await getFallbackWindowLastActiveTab(windowId));
-  if (prevTabId == null || prevTabId === tabId) return;
-
-  let hint = getActiveNavHint(windowId);
-  if (!hint) {
-    await new Promise((r) => setTimeout(r, 25));
-    hint = getActiveNavHint(windowId);
-  }
-  if (!hint) return;
-  if (lastActiveTabByWin.get(windowId) !== tabId) return;
-
-  const [tabs, groups, settings] = await Promise.all([
-    chrome.tabs.query({ windowId }).catch(() => []),
-    chrome.tabGroups.query({ windowId }).catch(() => []),
-    getSettings()
-  ]);
-  const collapsedIds = new Set(groups.filter((g) => g.collapsed).map((g) => g.id));
-  if (collapsedIds.size === 0) return;
-
-  const target = findSkippedCollapsedGroupTabs(tabs, prevTabId, tabId, collapsedIds, hint.dirHint);
-  if (!target || target.id === tabId) return;
-  if (lastActiveTabByWin.get(windowId) !== tabId) return;
-
-  if (!hint.held) {
-    clearNavHint(windowId);
-  }
-  markProgrammaticSwitch(windowId, target.id);
-  recordWindowActiveTab(windowId, target.id);
-  if (target.groupId != null && target.groupId !== -1) {
-    lastCollapseAttempt.delete(target.groupId);
-  }
-  await chrome.tabs.update(target.id, { active: true }).catch(() => {});
-  if (settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, settings)) {
-    scheduleEnforceCollapse(windowId, 20);
-  }
-  scheduleBroadcast();
-}
-
 async function getWindowSnapshot(windowId = null) {
   const targetWindowId =
     typeof windowId === 'number'
@@ -415,9 +277,6 @@ async function getWindowSnapshot(windowId = null) {
 
   const sortedTabs = [...tabs].sort((a, b) => a.index - b.index);
   const activeTab = sortedTabs.find((t) => t.active) || null;
-  if (typeof targetWindowId === 'number' && activeTab?.id != null && !lastActiveTabByWin.has(targetWindowId)) {
-    recordWindowActiveTab(targetWindowId, activeTab.id);
-  }
   const pinnedTabs = sortedTabs.filter((t) => t.pinned);
   const ungroupedTabs = sortedTabs.filter((t) => !t.pinned && t.groupId === -1);
 
@@ -493,6 +352,10 @@ async function cycleWindowTab(windowId = null, direction = 1, source = 'command'
     getSettings()
   ]);
 
+  if (source === 'inpage' && !settings.cycleCollapsedGroupsShortcuts) {
+    return null;
+  }
+
   const activeTab = tabs.find((t) => t.active) || null;
   const nextTab = resolveNextCycleTab(tabs, activeTab?.id ?? null, dir, {
     pinnedOnly: Boolean(settings.cyclePinnedOnly)
@@ -501,11 +364,6 @@ async function cycleWindowTab(windowId = null, direction = 1, source = 'command'
     return activeTab ? { id: activeTab.id, groupId: activeTab.groupId } : null;
   }
 
-  if (targetWindowId != null) {
-    markProgrammaticSwitch(targetWindowId, nextTab.id);
-    recordWindowActiveTab(targetWindowId, nextTab.id);
-    clearNavHint(targetWindowId);
-  }
   if (nextTab.groupId != null && nextTab.groupId !== -1) {
     lastCollapseAttempt.delete(nextTab.groupId);
   }
@@ -695,33 +553,21 @@ chrome.sidePanel?.onClosed?.addListener(({ windowId }) => {
 });
 
 // Relay tab & tabGroup events
-chrome.tabs.onCreated.addListener((tab) => {
-  if (typeof tab?.windowId === 'number') lastStructureChangeByWin.set(tab.windowId, Date.now());
-  scheduleBroadcast();
-});
-chrome.tabs.onRemoved.addListener((_tabId, removeInfo) => {
-  if (typeof removeInfo?.windowId === 'number') lastStructureChangeByWin.set(removeInfo.windowId, Date.now());
-  scheduleBroadcast();
-});
-chrome.tabs.onDetached.addListener((_tabId, info) => {
-  if (typeof info?.oldWindowId === 'number') lastStructureChangeByWin.set(info.oldWindowId, Date.now());
-  scheduleBroadcast();
-});
-chrome.tabs.onAttached.addListener((_tabId, info) => {
-  if (typeof info?.newWindowId === 'number') lastStructureChangeByWin.set(info.newWindowId, Date.now());
-  scheduleBroadcast();
-});
-for (const ev of [chrome.tabs.onMoved, chrome.tabs.onReplaced]) {
+for (const ev of [
+  chrome.tabs.onCreated,
+  chrome.tabs.onRemoved,
+  chrome.tabs.onMoved,
+  chrome.tabs.onDetached,
+  chrome.tabs.onAttached,
+  chrome.tabs.onReplaced
+]) {
   ev.addListener(() => scheduleBroadcast());
 }
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
-  const syncPrevTabId = lastActiveTabByWin.get(windowId) ?? null;
-  recordWindowActiveTab(windowId, tabId);
   scheduleBroadcast();
   schedulePreviewCapture(tabId, 550);
   scheduleEnforceCollapse(windowId, 50);
-  recoverSkippedCollapsedTabOnActivated(windowId, tabId, syncPrevTabId).catch(() => {});
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
@@ -785,11 +631,6 @@ async function handleMessage(msg, sender) {
 
     case 'ACTIVATE_TAB': {
       const tab = await chrome.tabs.get(msg.tabId);
-      if (tab.windowId != null) {
-        markProgrammaticSwitch(tab.windowId, tab.id);
-        recordWindowActiveTab(tab.windowId, tab.id);
-        clearNavHint(tab.windowId);
-      }
       if (tab.groupId != null && tab.groupId !== -1) {
         lastCollapseAttempt.delete(tab.groupId);
       }
@@ -1041,11 +882,6 @@ async function handleMessage(msg, sender) {
       const targetKey = normalizeUrlKey(msg.url);
       const existing = tabs.find((t) => normalizeUrlKey(t.url) === targetKey);
       if (existing) {
-        if (existing.windowId != null) {
-          markProgrammaticSwitch(existing.windowId, existing.id);
-          recordWindowActiveTab(existing.windowId, existing.id);
-          clearNavHint(existing.windowId);
-        }
         await chrome.tabs.update(existing.id, { active: true });
         await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
         scheduleEnforceCollapse(existing.windowId, 45);
@@ -1285,21 +1121,6 @@ async function handleMessage(msg, sender) {
     case 'CYCLE_TAB': {
       const wid = msg.windowId ?? windowId ?? null;
       return cycleWindowTab(wid, Number(msg.direction) || 1, msg.source || 'button');
-    }
-
-    case 'NATIVE_NAV_HINT': {
-      let hintKey = sender?.tab?.windowId ?? msg.windowId ?? null;
-      if (hintKey == null) {
-        hintKey = (await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null))?.id ?? 'global';
-      }
-      setNavHint(hintKey, {
-        held: Boolean(msg.held),
-        dirHint: Number(msg.dirHint) || 0,
-        cancel: Boolean(msg.cancel),
-        release: Boolean(msg.release),
-        updateOnly: Boolean(msg.updateOnly)
-      });
-      return true;
     }
 
     case 'GET_COMMANDS': {
