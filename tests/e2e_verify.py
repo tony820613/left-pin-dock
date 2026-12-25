@@ -253,6 +253,16 @@ def verify_demo_ui(port: int):
         page.wait_for_timeout(120)
         cur_after_prev = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
         assert cur_after_prev == 201, f"Expected prev-tab button to step back to 201, got {cur_after_prev}"
+
+        page.keyboard.press("Control+Tab")
+        page.wait_for_timeout(120)
+        cur_after_ctrl_tab = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_ctrl_tab == 202, f"Expected Control+Tab to step to 202 inside collapsed group, got {cur_after_ctrl_tab}"
+
+        page.keyboard.press("Control+Shift+Tab")
+        page.wait_for_timeout(120)
+        cur_after_ctrl_shift_tab = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
+        assert cur_after_ctrl_shift_tab == 201, f"Expected Control+Shift+Tab to step back to 201, got {cur_after_ctrl_shift_tab}"
         assert "擴充功能開發 (已摺疊)" in page.locator("#sim-tabstrip").inner_text()
 
         assert not errors, f"Console/page errors detected: {errors}"
@@ -561,6 +571,74 @@ def verify_real_extension(port: int):
         }""", {"groupId": cycle_prep["groupId"]})
         assert after_web_shortcut["activeId"] == web_tab_info["lastGrpTabId"], f"Expected Alt+PageUp from webpage to enter collapsed group tab {web_tab_info['lastGrpTabId']}: {after_web_shortcut}"
         assert after_web_shortcut["collapsed"] is True, f"Expected collapsed top group to remain collapsed on webpage shortcut: {after_web_shortcut}"
+
+        # Verify Ctrl+Tab / Ctrl+Shift+Tab native collapsed-group skip override (vs mouse click without Control)
+        skip_setup = sp_page.evaluate("""async ({ groupId }) => {
+            const grpTabs = (await chrome.tabs.query({ groupId })).sort((a, b) => a.index - b.index);
+            const firstGrpTab = grpTabs[0];
+            const lastGrpTab = grpTabs[grpTabs.length - 1];
+            const allTabs = await chrome.tabs.query({ windowId: firstGrpTab.windowId });
+            const plainTab = allTabs.find((t) => (t.url || '').includes('/README.md'));
+            const optTab = allTabs.find((t) => (t.url || '').includes('/options/options.html'));
+            // Position plainTab right BEFORE collapsed group and optTab right AFTER collapsed group
+            await chrome.tabs.move(plainTab.id, { index: firstGrpTab.index });
+            const refreshedGrp = (await chrome.tabs.query({ groupId })).sort((a, b) => a.index - b.index);
+            await chrome.tabs.move(optTab.id, { index: refreshedGrp[refreshedGrp.length - 1].index + 1 });
+            await chrome.tabs.update(plainTab.id, { active: true });
+            return {
+                windowId: firstGrpTab.windowId,
+                plainTabId: plainTab.id,
+                optTabId: optTab.id,
+                firstGrpTabId: refreshedGrp[0].id,
+                lastGrpTabId: refreshedGrp[refreshedGrp.length - 1].id
+            };
+        }""", {"groupId": cycle_prep["groupId"]})
+        plain_page.bring_to_front()
+        plain_page.wait_for_timeout(200)
+
+        # 1) Direct jump WITHOUT Control modifier (mouse click simulation) MUST NOT hijack into collapsed group
+        sp_page.evaluate("async ({ id }) => { await chrome.tabs.update(id, { active: true }); }", {"id": skip_setup["optTabId"]})
+        plain_page.wait_for_timeout(300)
+        no_ctrl_active = opt_page.evaluate("""async ({ windowId }) => {
+            const tabs = await chrome.tabs.query({ windowId });
+            const active = tabs.find((t) => t.active);
+            return { activeId: active?.id, tabs: tabs.map((t) => ({ id: t.id, index: t.index, groupId: t.groupId, title: t.title, active: t.active })) };
+        }""", {"windowId": skip_setup["windowId"]})
+        assert no_ctrl_active["activeId"] == skip_setup["optTabId"], f"Expected non-Ctrl jump to stay on optTab {skip_setup['optTabId']} (skip_setup={skip_setup}), got {no_ctrl_active}"
+
+        # 2) Forward Ctrl+Tab skip simulation (Control down on plain_page + Chrome jumps plainTab -> optTab skipping PinnedTopTest)
+        sp_page.evaluate("async ({ id }) => { await chrome.tabs.update(id, { active: true }); }", {"id": skip_setup["plainTabId"]})
+        plain_page.bring_to_front()
+        plain_page.wait_for_timeout(200)
+        plain_page.keyboard.down("Control")
+        plain_page.wait_for_timeout(80)
+        sp_page.evaluate("async ({ id }) => { await chrome.tabs.update(id, { active: true }); }", {"id": skip_setup["optTabId"]})
+        plain_page.wait_for_timeout(80)
+        plain_page.keyboard.up("Control")
+        plain_page.wait_for_timeout(450)
+        after_ctrl_skip = opt_page.evaluate("""async ({ groupId, windowId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"], "windowId": skip_setup["windowId"]})
+        assert after_ctrl_skip["activeId"] == skip_setup["firstGrpTabId"], f"Expected Ctrl+Tab skip recovery to enter collapsed first tab {skip_setup['firstGrpTabId']}: {after_ctrl_skip}"
+        assert after_ctrl_skip["collapsed"] is True, f"Expected collapsed top group to remain collapsed after Ctrl+Tab skip recovery: {after_ctrl_skip}"
+
+        # 3) Backward Ctrl+Shift+Tab skip simulation (Shift+Control hint + Chrome jumps optTab -> plainTab skipping PinnedTopTest)
+        sp_page.evaluate("async ({ id }) => { await chrome.tabs.update(id, { active: true }); }", {"id": skip_setup["optTabId"]})
+        opt_page.bring_to_front()
+        opt_page.wait_for_timeout(200)
+        opt_page.evaluate("() => chrome.runtime.sendMessage({ type: 'NATIVE_NAV_HINT', held: true, dirHint: -1 })")
+        opt_page.wait_for_timeout(60)
+        sp_page.evaluate("async ({ id }) => { await chrome.tabs.update(id, { active: true }); }", {"id": skip_setup["plainTabId"]})
+        opt_page.wait_for_timeout(450)
+        after_ctrl_shift_skip = opt_page.evaluate("""async ({ groupId, windowId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            const [active] = await chrome.tabs.query({ windowId, active: true });
+            return { collapsed: grp.collapsed, activeId: active?.id };
+        }""", {"groupId": cycle_prep["groupId"], "windowId": skip_setup["windowId"]})
+        assert after_ctrl_shift_skip["activeId"] == skip_setup["lastGrpTabId"], f"Expected Ctrl+Shift+Tab backward skip recovery to enter last tab {skip_setup['lastGrpTabId']}: {after_ctrl_shift_skip}"
+        assert after_ctrl_shift_skip["collapsed"] is True, f"Expected collapsed top group to remain collapsed after Ctrl+Shift+Tab skip recovery: {after_ctrl_shift_skip}"
 
         assert not errors, f"Real extension errors detected: {errors}"
         context.close()

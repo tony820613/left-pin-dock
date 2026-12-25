@@ -39,7 +39,7 @@ export function mergeSettings(raw) {
   next.collapsedUnlimited = Boolean(next.collapsedUnlimited);
   next.collapsedShowEllipsis = Boolean(next.collapsedShowEllipsis);
   next.autoScrollToActiveTab = Boolean(next.autoScrollToActiveTab);
-  next.cycleCollapsedGroupsShortcuts = Boolean(next.cycleCollapsedGroupsShortcuts);
+  next.cycleCollapsedGroupsShortcuts = true;
   next.cyclePinnedOnly = Boolean(next.cyclePinnedOnly);
   return next;
 }
@@ -312,6 +312,54 @@ export function resolveNextCycleTab(tabs = [], activeTabId = null, direction = 1
     if ((candidates[i]?.index ?? 0) < activeIdx) return candidates[i];
   }
   return candidates[candidates.length - 1];
+}
+
+/**
+ * Given a native Chrome tab switch (prevTabId -> nextTabId), return the first
+ * skipped tab inside a collapsed Chrome Tab Group if all intermediate tabs along
+ * that navigation direction belong to collapsed groups; otherwise return null.
+ */
+export function findSkippedCollapsedGroupTabs(
+  tabs = [],
+  prevTabId = null,
+  nextTabId = null,
+  collapsedGroupIds = new Set(),
+  dirHint = 0
+) {
+  const sorted = [...(Array.isArray(tabs) ? tabs : [])].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
+  const n = sorted.length;
+  if (n < 3 || prevTabId == null || nextTabId == null || prevTabId === nextTabId) return null;
+
+  const collapsedSet = collapsedGroupIds instanceof Set ? collapsedGroupIds : new Set(collapsedGroupIds || []);
+  if (collapsedSet.size === 0) return null;
+
+  const prevIdx = sorted.findIndex((t) => t?.id === prevTabId);
+  const nextIdx = sorted.findIndex((t) => t?.id === nextTabId);
+  if (prevIdx === -1 || nextIdx === -1 || prevIdx === nextIdx) return null;
+
+  const isCollapsedTab = (t) => !t?.pinned && t?.groupId != null && t.groupId !== -1 && collapsedSet.has(t.groupId);
+  const collectArc = (step) => {
+    const arr = [];
+    for (let offset = 1; offset < n; offset++) {
+      const idx = (prevIdx + step * offset + n) % n;
+      if (idx === nextIdx) break;
+      arr.push(sorted[idx]);
+    }
+    return arr;
+  };
+
+  const fwd = collectArc(1);
+  const bwd = collectArc(-1);
+  const fwdOk = fwd.length > 0 && fwd.every(isCollapsedTab);
+  const bwdOk = bwd.length > 0 && bwd.every(isCollapsedTab);
+
+  if (dirHint > 0) return fwdOk ? fwd[0] : null;
+  if (dirHint < 0) return bwdOk ? bwd[0] : null;
+
+  if (fwdOk && !bwdOk) return fwd[0];
+  if (bwdOk && !fwdOk) return bwd[0];
+  if (fwdOk && bwdOk) return fwd.length <= bwd.length ? fwd[0] : bwd[0];
+  return null;
 }
 
 /**
