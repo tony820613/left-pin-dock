@@ -41,6 +41,7 @@ export function mergeSettings(raw) {
   next.autoScrollToActiveTab = Boolean(next.autoScrollToActiveTab);
   next.cycleCollapsedGroupsShortcuts = Boolean(next.cycleCollapsedGroupsShortcuts);
   next.cyclePinnedOnly = Boolean(next.cyclePinnedOnly);
+  next.cycleTempExpandSeconds = clamp(Math.round(next.cycleTempExpandSeconds), 0, 60);
   return next;
 }
 

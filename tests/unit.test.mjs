@@ -41,7 +41,10 @@ test('mergeSettings clamps invalid numeric bounds and falls back invalid enums',
   assert.equal(mergeSettings({ autoScrollToActiveTab: false }).autoScrollToActiveTab, false);
   assert.equal(s.cycleCollapsedGroupsShortcuts, true);
   assert.equal(s.cyclePinnedOnly, false);
+  assert.equal(s.cycleTempExpandSeconds, 10);
   assert.equal(mergeSettings({ cycleCollapsedGroupsShortcuts: false, cyclePinnedOnly: true }).cyclePinnedOnly, true);
+  assert.equal(mergeSettings({ cycleTempExpandSeconds: 999 }).cycleTempExpandSeconds, 60);
+  assert.equal(mergeSettings({ cycleTempExpandSeconds: -3 }).cycleTempExpandSeconds, 0);
 });
 
 test('partitionLeftItems excludes regular ungrouped tabs and routes groups by mode', () => {

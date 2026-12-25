@@ -225,19 +225,30 @@ def verify_demo_ui(port: int):
         assert relocated["scrollTop"] > 0 and relocated["inView"], f"Expected locate-active button to jump to active tab: {relocated}"
         assert "定位目前分頁" in page.locator('[data-action="locate-active"]').inner_text()
 
-        # 9. Prev/Next tab buttons and shortcuts step inside collapsed Chrome group 20 without skipping it
+        # 9. Prev/Next tab buttons and shortcuts step inside collapsed Chrome group 20, auto-expand on top bar, and auto-collapse after timeout
         page.evaluate("""() => {
             const { mockStore, emit } = window.__lpdSim;
+            mockStore.pinnedGroupMeta['cg_20'] = { ...(mockStore.pinnedGroupMeta['cg_20'] || {}), leftZone: 'collapsed' };
             mockStore.tabs.forEach((t) => { t.active = (t.id === 201); });
             emit();
         }""")
         page.wait_for_timeout(120)
         assert "已收合群組" in page.locator('[data-role="active-badge"]').inner_text()
+        assert "擴充功能開發 (已摺疊)" in page.locator("#sim-tabstrip").inner_text()
+        assert "擴充功能" in page.locator('[data-zone-role="collapsed"]').inner_text()
 
         page.keyboard.press("Alt+PageDown")
         page.wait_for_timeout(120)
         cur_after_pgdn = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
         assert cur_after_pgdn == 202, f"Expected Alt+PageDown to step inside collapsed group to 202, got {cur_after_pgdn}"
+        sim_strip_text = page.locator("#sim-tabstrip").inner_text()
+        assert "擴充功能開發 (已摺疊)" not in sim_strip_text and "擴充功能開發" in sim_strip_text, (
+            f"Expected cycling into group 20 to auto-expand top strip: {sim_strip_text!r}"
+        )
+        cg20_zone = page.evaluate("() => window.__lpdSim.mockStore.pinnedGroupMeta['cg_20']?.leftZone")
+        assert cg20_zone == "collapsed" and "擴充功能" in page.locator('[data-zone-role="collapsed"]').inner_text(), (
+            f"Expected Left Sidebar collapsed zone assignment to stay preserved during top temp expand, got {cg20_zone!r}"
+        )
 
         page.locator('[data-action="next-tab"]').click()
         page.wait_for_timeout(120)
@@ -253,7 +264,25 @@ def verify_demo_ui(port: int):
         page.wait_for_timeout(120)
         cur_after_prev = page.evaluate("() => window.__lpdSim.mockStore.tabs.find((t) => t.active)?.id")
         assert cur_after_prev == 201, f"Expected prev-tab button to step back to 201, got {cur_after_prev}"
-        assert "擴充功能開發 (已摺疊)" in page.locator("#sim-tabstrip").inner_text()
+        assert "擴充功能開發 (已摺疊)" not in page.locator("#sim-tabstrip").inner_text()
+
+        # Configure auto-collapse timeout to 1 second via live settings UI and verify it auto-collapses back
+        page.click('[data-action="toggle-settings"]')
+        page.wait_for_selector('[data-role="settings-drawer"]:not([hidden])')
+        assert "10 秒" in page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
+        page.locator('[data-num-key="cycleTempExpandSeconds"]').fill("1")
+        page.locator('[data-num-key="cycleTempExpandSeconds"]').dispatch_event("input")
+        assert "1 秒" in page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
+        page.locator('.lpd-settings-header [data-action="toggle-settings"]').click()
+
+        page.locator('[data-action="next-tab"]').click()
+        page.wait_for_timeout(150)
+        assert "擴充功能開發 (已摺疊)" not in page.locator("#sim-tabstrip").inner_text()
+        page.wait_for_timeout(1300)
+        assert "擴充功能開發 (已摺疊)" in page.locator("#sim-tabstrip").inner_text(), (
+            "Expected top group to auto-collapse back after 1s timeout in demo"
+        )
+        assert "擴充功能" in page.locator('[data-zone-role="collapsed"]').inner_text()
 
         assert not errors, f"Console/page errors detected: {errors}"
         browser.close()
@@ -478,6 +507,11 @@ def verify_real_extension(port: int):
             return { groupId: group.id, firstId: firstGrpTab.id, secondId: secondGrpTab.id, lastId: grpTabs[grpTabs.length - 1].id };
         }""")
         sp_page.wait_for_timeout(350)
+        before_cycle = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            return { collapsed: grp.collapsed };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert before_cycle["collapsed"] is True, f"Expected direct activation without cycling to keep top group collapsed: {before_cycle}"
 
         sp_page.locator('[data-action="next-tab"]').click()
         sp_page.wait_for_timeout(450)
@@ -487,7 +521,7 @@ def verify_real_extension(port: int):
             return { collapsed: grp.collapsed, activeId: active?.id };
         }""", {"groupId": cycle_prep["groupId"]})
         assert after_next["activeId"] == cycle_prep["secondId"], f"Expected next-tab to step inside collapsed group to {cycle_prep['secondId']}: {after_next}"
-        assert after_next["collapsed"] is True, f"Expected collapsed top group to remain collapsed after cycling next: {after_next}"
+        assert after_next["collapsed"] is False, f"Expected next-tab to auto-expand top group: {after_next}"
 
         sp_page.locator('[data-action="prev-tab"]').click()
         sp_page.wait_for_timeout(450)
@@ -497,7 +531,44 @@ def verify_real_extension(port: int):
             return { collapsed: grp.collapsed, activeId: active?.id };
         }""", {"groupId": cycle_prep["groupId"]})
         assert after_prev["activeId"] == cycle_prep["firstId"], f"Expected prev-tab to step back to {cycle_prep['firstId']}: {after_prev}"
-        assert after_prev["collapsed"] is True, f"Expected collapsed top group to remain collapsed after cycling prev: {after_prev}"
+        assert after_prev["collapsed"] is False, f"Expected prev-tab to keep top group auto-expanded: {after_prev}"
+
+        # Set auto-collapse timeout to 1s via settings UI, verify inner tab activation refreshes countdown, and verify auto-collapse
+        sp_page.click('[data-action="toggle-settings"]')
+        sp_page.wait_for_selector('[data-role="settings-drawer"]:not([hidden])')
+        assert "10 秒" in sp_page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
+        sp_page.locator('[data-num-key="cycleTempExpandSeconds"]').fill("1")
+        sp_page.locator('[data-num-key="cycleTempExpandSeconds"]').dispatch_event("input")
+        sp_page.wait_for_timeout(150)
+        assert "1 秒" in sp_page.locator('[data-val-for="cycleTempExpandSeconds"]').inner_text()
+        sp_page.locator('.lpd-settings-header [data-action="toggle-settings"]').click()
+
+        sp_page.locator('[data-action="next-tab"]').click()
+        sp_page.wait_for_timeout(450)
+        mid_cycle = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            return { collapsed: grp.collapsed };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert mid_cycle["collapsed"] is False, f"Expected group still expanded within 1s window: {mid_cycle}"
+
+        # Switching to another tab inside the temp-expanded group resets the 1s countdown
+        sp_page.evaluate("""async ({ firstId }) => {
+            await chrome.tabs.update(firstId, { active: true });
+        }""", {"firstId": cycle_prep["firstId"]})
+        sp_page.wait_for_timeout(750)
+        after_refresh = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            return { collapsed: grp.collapsed };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_refresh["collapsed"] is False, f"Expected inner tab activation to refresh countdown before expiry: {after_refresh}"
+
+        # After 1s inactivity expires, Chrome top group must auto-collapse back
+        sp_page.wait_for_timeout(700)
+        after_expire = sp_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            return { collapsed: grp.collapsed };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_expire["collapsed"] is True, f"Expected top group to auto-collapse after 1s timeout: {after_expire}"
 
         # Open Options page and enable In-Page Left Drawer
         opt_page = context.new_page()
@@ -532,7 +603,7 @@ def verify_real_extension(port: int):
         assert drawer_box["x"] == 0 and drawer_box["width"] >= 300 and drawer_box["height"] >= 500, f"Unexpected drawer geometry: {drawer_box}"
         web_page.screenshot(path=str(SCRATCH_DIR / "real_inpage_drawer.png"))
 
-        # Verify webpage keyboard shortcut Alt+PageUp cycles backward straight into collapsed group without skipping
+        # Verify webpage keyboard shortcut Alt+PageUp cycles backward straight into collapsed group, auto-expands, then auto-collapses after 1s
         plain_page = context.new_page()
         plain_page.on("pageerror", lambda err: errors.append(f"plain pageerror: {err}"))
         plain_page.goto(f"http://127.0.0.1:{port}/README.md", wait_until="networkidle")
@@ -553,14 +624,21 @@ def verify_real_extension(port: int):
         plain_page.bring_to_front()
         plain_page.wait_for_timeout(150)
         plain_page.keyboard.press("Alt+PageUp")
-        plain_page.wait_for_timeout(500)
+        plain_page.wait_for_timeout(450)
         after_web_shortcut = opt_page.evaluate("""async ({ groupId }) => {
             const grp = await chrome.tabGroups.get(groupId);
             const [active] = await chrome.tabs.query({ windowId: grp.windowId, active: true });
             return { collapsed: grp.collapsed, activeId: active?.id, activeGroupId: active?.groupId };
         }""", {"groupId": cycle_prep["groupId"]})
         assert after_web_shortcut["activeId"] == web_tab_info["lastGrpTabId"], f"Expected Alt+PageUp from webpage to enter collapsed group tab {web_tab_info['lastGrpTabId']}: {after_web_shortcut}"
-        assert after_web_shortcut["collapsed"] is True, f"Expected collapsed top group to remain collapsed on webpage shortcut: {after_web_shortcut}"
+        assert after_web_shortcut["collapsed"] is False, f"Expected webpage shortcut to auto-expand group on top: {after_web_shortcut}"
+
+        plain_page.wait_for_timeout(950)
+        after_web_expire = opt_page.evaluate("""async ({ groupId }) => {
+            const grp = await chrome.tabGroups.get(groupId);
+            return { collapsed: grp.collapsed };
+        }""", {"groupId": cycle_prep["groupId"]})
+        assert after_web_expire["collapsed"] is True, f"Expected top group to auto-collapse after 1s webpage shortcut timeout: {after_web_expire}"
 
         assert not errors, f"Real extension errors detected: {errors}"
         context.close()

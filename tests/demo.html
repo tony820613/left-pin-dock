@@ -249,9 +249,15 @@
     };
 
     const listeners = new Set();
+    const mockTempExpandUntil = new Map();
+    const mockTempExpandTimers = new Map();
     const enforceMockTopCollapse = () => {
       if (!mockStore.settings.keepTopGroupsCollapsedWhenSidebarOpen) return;
+      const now = Date.now();
       for (const g of mockStore.groups) {
+        const until = mockTempExpandUntil.get(g.id) || 0;
+        if (until > now) continue;
+        if (until) mockTempExpandUntil.delete(g.id);
         if (!g.collapsed) {
           const key = `cg_${g.id}`;
           if (!mockStore.pinnedGroupMeta[key]?.leftZone) {
@@ -337,6 +343,13 @@
       },
       saveSettings: async (patch) => {
         mockStore.settings = mergeSettings({ ...mockStore.settings, ...patch });
+        if (mockStore.settings.cycleTempExpandSeconds === 0) {
+          for (const gid of Array.from(mockTempExpandTimers.keys())) {
+            clearTimeout(mockTempExpandTimers.get(gid));
+            mockTempExpandTimers.delete(gid);
+          }
+          mockTempExpandUntil.clear();
+        }
         emit();
         return mockStore.settings;
       },
@@ -486,6 +499,28 @@
         });
         if (!nextTab) return null;
         mockStore.tabs.forEach((t) => { t.active = t.id === nextTab.id; });
+        const tempSec = Number(mockStore.settings.cycleTempExpandSeconds ?? 0);
+        if (nextTab.groupId !== -1 && tempSec > 0) {
+          const grp = mockStore.groups.find((g) => g.id === nextTab.groupId);
+          if (grp) {
+            const key = 'cg_' + grp.id;
+            if (!mockStore.pinnedGroupMeta[key]) mockStore.pinnedGroupMeta[key] = {};
+            if (!mockStore.pinnedGroupMeta[key].leftZone) {
+              mockStore.pinnedGroupMeta[key].leftZone = grp.collapsed ? 'collapsed' : 'expanded';
+            }
+            const ms = tempSec * 1000;
+            mockTempExpandUntil.set(grp.id, Date.now() + ms);
+            grp.collapsed = false;
+            if (mockTempExpandTimers.has(grp.id)) clearTimeout(mockTempExpandTimers.get(grp.id));
+            const timerId = setTimeout(() => {
+              mockTempExpandTimers.delete(grp.id);
+              mockTempExpandUntil.delete(grp.id);
+              grp.collapsed = true;
+              emit();
+            }, ms + 20);
+            mockTempExpandTimers.set(grp.id, timerId);
+          }
+        }
         emit();
         return { id: nextTab.id, groupId: nextTab.groupId, title: nextTab.title };
       },

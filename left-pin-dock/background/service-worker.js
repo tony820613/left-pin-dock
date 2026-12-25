@@ -18,9 +18,65 @@ let enforceTimers = new Map();
 let lastCommandCycleAt = 0;
 let lastCommandCycleDir = 0;
 const lastCollapseAttempt = new Map(); // groupId -> timestamp
+const tempExpandedUntilByGroup = new Map(); // groupId -> { windowId, until }
+const TEMP_EXPAND_SESSION_KEY = 'lpd_temp_expand_by_group';
+let tempExpandHydrated = false;
 const openSidePanelWindows = new Map(); // windowId -> count
 const sidePanelPorts = new Map(); // port -> windowId | null
 const drawerPorts = new Map(); // port -> { windowId: number | null, pinned: boolean }
+
+async function hydrateTempExpandFromSession() {
+  if (tempExpandHydrated) return;
+  tempExpandHydrated = true;
+  try {
+    if (chrome.storage?.session) {
+      const res = await chrome.storage.session.get([TEMP_EXPAND_SESSION_KEY]);
+      const raw = res?.[TEMP_EXPAND_SESSION_KEY];
+      if (raw && typeof raw === 'object') {
+        const now = Date.now();
+        for (const [gidStr, entry] of Object.entries(raw)) {
+          const gid = Number(gidStr);
+          if (!Number.isNaN(gid) && entry && entry.until > now) {
+            tempExpandedUntilByGroup.set(gid, entry);
+          }
+        }
+      }
+    }
+  } catch {}
+}
+
+async function persistTempExpandToSession() {
+  try {
+    if (chrome.storage?.session) {
+      const obj = {};
+      const now = Date.now();
+      for (const [gid, entry] of tempExpandedUntilByGroup.entries()) {
+        if (entry && entry.until > now) {
+          obj[String(gid)] = entry;
+        }
+      }
+      await chrome.storage.session.set({ [TEMP_EXPAND_SESSION_KEY]: obj });
+    }
+  } catch {}
+}
+
+async function grantTemporaryGroupExpand(groupId, windowId, durationMs = 10_000) {
+  if (groupId == null || groupId === -1 || durationMs <= 0) return;
+  await hydrateTempExpandFromSession();
+  tempExpandedUntilByGroup.set(groupId, {
+    windowId: typeof windowId === 'number' ? windowId : null,
+    until: Date.now() + durationMs
+  });
+  await persistTempExpandToSession();
+}
+
+async function clearTemporaryGroupExpand(groupId) {
+  if (groupId == null || groupId === -1) return;
+  await hydrateTempExpandFromSession();
+  if (tempExpandedUntilByGroup.delete(groupId)) {
+    await persistTempExpandToSession();
+  }
+}
 
 async function getStore(keys) {
   return chrome.storage.local.get(keys);
@@ -57,6 +113,7 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
   const settings = await getSettings();
   if (!settings.keepTopGroupsCollapsedWhenSidebarOpen) return false;
 
+  await hydrateTempExpandFromSession();
   const queryInfo = typeof windowId === 'number' ? { windowId } : {};
   const [groups, store] = await Promise.all([
     chrome.tabGroups.query(queryInfo).catch(() => []),
@@ -66,15 +123,30 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
 
   const meta = { ...(store[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
   let metaDirty = false;
+  let tempDirty = false;
   let collapsedAny = false;
   const skippedWindowIds = new Set();
+  const nextExpireByWin = new Map();
   const now = Date.now();
 
   for (const g of groups) {
     if (!isLeftSidebarVisible(g.windowId, settings)) continue;
     const key = `cg_${g.id}`;
     const isManaged = Boolean(meta[key]?.pinned) || Boolean(settings.includeAllTabGroups);
-    if (!isManaged || g.collapsed) continue;
+    if (!isManaged) continue;
+
+    const tempEntry = tempExpandedUntilByGroup.get(g.id);
+    if (tempEntry && tempEntry.until > now) {
+      const remainingMs = Math.max(60, tempEntry.until - now + 40);
+      const prevDelay = nextExpireByWin.get(g.windowId) ?? Infinity;
+      if (remainingMs < prevDelay) nextExpireByWin.set(g.windowId, remainingMs);
+      continue;
+    } else if (tempEntry) {
+      tempExpandedUntilByGroup.delete(g.id);
+      tempDirty = true;
+    }
+
+    if (g.collapsed) continue;
 
     if (now - (lastCollapseAttempt.get(g.id) || 0) < 80) {
       skippedWindowIds.add(g.windowId);
@@ -94,7 +166,15 @@ async function enforceTopGroupsCollapsed(windowId = null, { preserveLeftZones = 
   for (const wid of skippedWindowIds) {
     scheduleEnforceCollapse(wid, 110);
   }
+  for (const [wid, delayMs] of nextExpireByWin.entries()) {
+    if (!skippedWindowIds.has(wid)) {
+      scheduleEnforceCollapse(wid, delayMs);
+    }
+  }
 
+  if (tempDirty) {
+    await persistTempExpandToSession();
+  }
   if (metaDirty) {
     await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
   }
@@ -367,12 +447,38 @@ async function cycleWindowTab(windowId = null, direction = 1, source = 'command'
   if (nextTab.groupId != null && nextTab.groupId !== -1) {
     lastCollapseAttempt.delete(nextTab.groupId);
   }
-  await chrome.tabs.update(nextTab.id, { active: true });
-  if (targetWindowId != null && settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(targetWindowId, settings)) {
-    scheduleEnforceCollapse(targetWindowId, 25);
+
+  let expandedGroup = false;
+  if (nextTab.groupId != null && nextTab.groupId !== -1 && settings.cycleTempExpandSeconds > 0) {
+    const durationMs = settings.cycleTempExpandSeconds * 1000;
+    const [grp, metaStore] = await Promise.all([
+      chrome.tabGroups.get(nextTab.groupId).catch(() => null),
+      getStore([STORAGE_KEYS.PINNED_GROUP_META])
+    ]);
+    if (grp) {
+      const key = `cg_${grp.id}`;
+      const meta = { ...(metaStore[STORAGE_KEYS.PINNED_GROUP_META] || {}) };
+      if (!meta[key]?.leftZone) {
+        meta[key] = { ...(meta[key] || {}), leftZone: grp.collapsed ? 'collapsed' : 'expanded' };
+        await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+      }
+      const winId = grp.windowId ?? targetWindowId;
+      await grantTemporaryGroupExpand(grp.id, winId, durationMs);
+      await chrome.tabs.update(nextTab.id, { active: true });
+      await chrome.tabGroups.update(grp.id, { collapsed: false }).catch(() => {});
+      scheduleEnforceCollapse(winId, durationMs + 50);
+      expandedGroup = true;
+    }
+  }
+
+  if (!expandedGroup) {
+    await chrome.tabs.update(nextTab.id, { active: true });
+    if (targetWindowId != null && settings.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(targetWindowId, settings)) {
+      scheduleEnforceCollapse(targetWindowId, 25);
+    }
   }
   scheduleBroadcast();
-  return { id: nextTab.id, groupId: nextTab.groupId, title: nextTab.title || '' };
+  return { id: nextTab.id, groupId: nextTab.groupId, title: nextTab.title || '', tempExpanded: expandedGroup };
 }
 
 function scheduleBroadcast() {
@@ -567,7 +673,22 @@ for (const ev of [
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   scheduleBroadcast();
   schedulePreviewCapture(tabId, 550);
-  scheduleEnforceCollapse(windowId, 50);
+  chrome.tabs.get(tabId).then(async (tab) => {
+    if (tab?.groupId != null && tab.groupId !== -1) {
+      await hydrateTempExpandFromSession();
+      const entry = tempExpandedUntilByGroup.get(tab.groupId);
+      if (entry && entry.until > Date.now()) {
+        const settings = await getSettings();
+        if (settings.cycleTempExpandSeconds > 0) {
+          const durationMs = settings.cycleTempExpandSeconds * 1000;
+          await grantTemporaryGroupExpand(tab.groupId, windowId, durationMs);
+          scheduleEnforceCollapse(windowId, durationMs + 50);
+          return;
+        }
+      }
+    }
+    scheduleEnforceCollapse(windowId, 50);
+  }).catch(() => scheduleEnforceCollapse(windowId, 50));
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
@@ -596,12 +717,14 @@ chrome.tabGroups.onUpdated.addListener((group) => {
   }
 });
 
-for (const ev of [
-  chrome.tabGroups.onRemoved,
-  chrome.tabGroups.onMoved
-]) {
-  ev.addListener(() => scheduleBroadcast());
-}
+chrome.tabGroups.onRemoved.addListener((group) => {
+  if (group?.id != null) {
+    clearTemporaryGroupExpand(group.id).catch(() => {});
+  }
+  scheduleBroadcast();
+});
+
+chrome.tabGroups.onMoved.addListener(() => scheduleBroadcast());
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   handleMessage(msg, sender)
@@ -622,6 +745,10 @@ async function handleMessage(msg, sender) {
       const current = await getSettings();
       const next = mergeSettings({ ...current, ...(msg.patch || {}) });
       await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: next });
+      if (next.cycleTempExpandSeconds === 0) {
+        tempExpandedUntilByGroup.clear();
+        await persistTempExpandToSession();
+      }
       if (next.keepTopGroupsCollapsedWhenSidebarOpen && isLeftSidebarVisible(windowId, next)) {
         await enforceTopGroupsCollapsed(windowId).catch(() => {});
       }
@@ -727,6 +854,9 @@ async function handleMessage(msg, sender) {
           }
 
           await chrome.storage.local.set({ [STORAGE_KEYS.PINNED_GROUP_META]: meta });
+          if (willCollapse) {
+            await clearTemporaryGroupExpand(msg.groupId);
+          }
           if (keepTopCollapsed) {
             await chrome.tabGroups.update(msg.groupId, { collapsed: true }).catch(() => {});
           }

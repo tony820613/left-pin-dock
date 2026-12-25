@@ -1098,6 +1098,16 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           <span>僅於釘選分頁與群組內循環（略過一般分頁）</span>
           <label class="lpd-switch"><input type="checkbox" data-check-key="cyclePinnedOnly" ${s.cyclePinnedOnly ? 'checked' : ''} /><span class="lpd-switch-track"></span></label>
         </div>
+        <div class="lpd-setting-row is-col">
+          <div class="lpd-setting-label-row">
+            <span>切入群組自動展開上方群組（秒後自動收合）</span>
+            <span data-val-for="cycleTempExpandSeconds">${s.cycleTempExpandSeconds} 秒</span>
+          </div>
+          <div class="lpd-range-wrap">
+            <input type="range" min="0" max="30" value="${s.cycleTempExpandSeconds}" data-range-key="cycleTempExpandSeconds" />
+            <input type="number" min="0" max="60" value="${s.cycleTempExpandSeconds}" class="lpd-num-input" data-num-key="cycleTempExpandSeconds" />
+          </div>
+        </div>
         <div class="lpd-shortcut-list">
           <div class="lpd-shortcut-item">
             <span>上一分頁（不跳過已收合群組）</span>
@@ -1113,7 +1123,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
           </div>
         </div>
         <div class="lpd-shortcut-note">
-          Chrome 原生 <code>Ctrl+Tab</code> 由瀏覽器保留且會跳過上方已收合群組；使用上方全域快捷鍵或網頁內 <code>Alt+PgUp / PgDn</code>（亦會嘗試攔截 <code>Ctrl+PgUp / PgDn</code>）即可直接循序切換收合群組內的每個分頁並維持上方收合。
+          使用上一／下一分頁快捷鍵（或上方 <code>◀ / ▶</code>）切入收合群組時，會自動展開上方該群組方便檢視與接續以原生 <code>Ctrl+Tab</code> 切換，預設 <strong>10 秒</strong>無操作後自動收合。若搭配羅技滑鼠／鍵盤，建議設為 <code>Alt+Shift+↑ / ↓</code> 或點擊下方自訂快捷鍵。
         </div>
         ${bridge.openShortcutsPage ? `
           <div class="lpd-setting-row">
@@ -1929,7 +1939,7 @@ export function mountLeftPinPanel(rootEl, bridge, options = {}) {
       }
 
       const valBadge = el.settingsBody.querySelector(`[data-val-for="${key}"]`);
-      if (valBadge) valBadge.textContent = `${numVal}px`;
+      if (valBadge) valBadge.textContent = key === 'cycleTempExpandSeconds' ? `${numVal} 秒` : `${numVal}px`;
 
       const patch = { [key]: numVal };
       if (key === 'collapsedMaxChars') {
